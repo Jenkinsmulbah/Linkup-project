@@ -1,0 +1,41 @@
+name: LINKUP backend CI
+
+on:
+  push:
+    branches:
+      - phase-2-auth-backend
+    paths:
+      - "backend/**"
+      - ".github/workflows/linkup-backend-ci.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/linkup-backend-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install dependencies
+        run: npm install
+      - name: Check JavaScript syntax
+        run: |
+          find src scripts test -name "*.js" -print0 | while IFS= read -r -d '' file; do
+            node --check "$file"
+          done
+      - name: Run unit tests
+        run: npm test
