@@ -2,8 +2,8 @@ const crypto = require("node:crypto");
 const argon2 = require("argon2");
 const config = require("./config");
 
-const SESSION_COOKIE = "__Host-linkup_session";
-const CSRF_COOKIE = "__Host-linkup_csrf";
+const SESSION_COOKIE = config.cookieSecure ? "__Host-linkup_session" : "linkup_session";
+const CSRF_COOKIE = config.cookieSecure ? "__Host-linkup_csrf" : "linkup_csrf";
 
 function randomToken(bytes = 32) {
   return crypto.randomBytes(bytes).toString("base64url");
