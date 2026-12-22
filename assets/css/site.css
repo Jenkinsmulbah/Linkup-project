@@ -195,3 +195,16 @@ p{margin:0 0 16px;color:var(--muted)}
  .photo-stack{min-height:300px}.photo-stack .photo-main{height:260px}.photo-stack .photo-small{height:145px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Authentication forms */
+.auth-panel form{display:grid;gap:15px;margin:22px 0}
+.auth-field{display:grid;gap:7px;color:var(--ink);font-size:.88rem;font-weight:700}
+.auth-field .field{width:100%;min-width:0;height:48px}
+.auth-field small{color:var(--muted);font-weight:400;font-size:.78rem}
+.auth-check{display:flex;align-items:flex-start;gap:10px;color:var(--muted);font-size:.82rem;line-height:1.5}
+.auth-check input{margin-top:5px;accent-color:var(--blue)}
+.auth-submit{width:100%;min-height:48px}
+.auth-status{padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);font-size:.86rem;margin:18px 0}
+.auth-status[data-kind="success"]{border-color:#43b99b}
+.auth-status[data-kind="error"],.auth-status[data-kind="warning"]{border-color:#d59b37}
+.auth-status[hidden]{display:none}
