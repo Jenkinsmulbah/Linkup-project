@@ -27,6 +27,10 @@ Requires Node.js 22 or later.
 
 Use the Neon pooled connection string where available. Require TLS. The database role must have the minimum privileges needed for the `linkup` schema; do not use a browser-exposed credential.
 
+## Dedicated database role
+
+Before connecting Render, create a restricted application role rather than using the Neon project owner. In Neon SQL Editor, run the statements in `ops/create-api-role.sql` after replacing its password placeholder with a unique strong password. Then obtain a connection string for database `linkup_db` and role `linkup_api` from Neon, and store it as Render's `DATABASE_URL`. Keep the password only in Neon/Render secret settings.
+
 ## Required environment variables
 
 - `DATABASE_URL`
