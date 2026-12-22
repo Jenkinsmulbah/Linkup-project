@@ -1,0 +1,70 @@
+name: LINKUP backend CI
+
+on:
+  push:
+    branches:
+      - phase-2-auth-backend
+    paths:
+      - "backend/**"
+      - "assets/js/auth-client.js"
+      - "assets/js/auth-config.js"
+      - "login.html"
+      - "signup.html"
+      - "verify-email.html"
+      - "forgot-password.html"
+      - "reset-password.html"
+      - "resend-verification.html"
+      - ".github/workflows/linkup-backend-ci.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/linkup-backend-ci.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Generate lockfile when missing
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Install exact locked dependencies
+        run: npm ci
+      - name: Check JavaScript syntax
+        run: |
+          find src scripts test -name "*.js" -print0 | while IFS= read -r -d '' file; do
+            node --check "$file"
+          done
+      - name: Check browser authentication JavaScript syntax
+        working-directory: .
+        run: |
+          node --check assets/js/auth-client.js
+          node --check assets/js/auth-config.js
+      - name: Run unit tests
+        run: npm test
+      - name: Commit generated lockfile
+        if: github.event_name == 'push'
+        working-directory: .
+        run: |
+          if git status --short -- backend/package-lock.json | grep -q .; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add backend/package-lock.json
+            git commit -m "chore: add backend npm lockfile"
+            git push
+          else
+            echo "package-lock.json is already current."
+          fi

@@ -1,0 +1,448 @@
+const express = require("express");
+const cors = require("cors");
+const helmet = require("helmet");
+const cookieParser = require("cookie-parser");
+const { rateLimit } = require("express-rate-limit");
+const { z } = require("zod");
+const config = require("./config");
+const { pool } = require("./db");
+const {
+  SESSION_COOKIE, CSRF_COOKIE, randomToken, hashStoredToken,
+  csrfTokenForNonce, verifyCsrf, hashPassword, verifyPassword,
+  setSessionCookie, clearSessionCookie, clearCsrfCookie
+} = require("./security");
+const { sendVerificationEmail, sendPasswordResetEmail } = require("./mailer");
+
+const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+
+app.use(helmet());
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || config.allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error("Origin is not allowed."));
+  },
+  credentials: true,
+  methods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "X-CSRF-Token"]
+}));
+app.use(express.json({ limit: "16kb", strict: true }));
+app.use(cookieParser());
+
+const generalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  standardHeaders: "draft-8",
+  legacyHeaders: false
+});
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Too many attempts. Try again later." }
+});
+app.use("/api", generalLimiter);
+
+function asyncRoute(handler) {
+  return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+}
+
+function audit(db, { actorUserId = null, subjectUserId = null, eventType, outcome = "success", req, metadata = {} }) {
+  return db.query(
+    `INSERT INTO linkup.audit_logs
+       (actor_user_id, subject_user_id, event_type, outcome, ip_address, user_agent, metadata)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+    [actorUserId, subjectUserId, eventType, outcome, req.ip || null, req.get("user-agent") || null, JSON.stringify(metadata)]
+  );
+}
+
+function requireCsrf(req, res, next) {
+  const nonce = req.cookies[CSRF_COOKIE];
+  const submitted = req.get("X-CSRF-Token");
+  if (!verifyCsrf(nonce, submitted)) {
+    return res.status(403).json({ error: "CSRF validation failed. Refresh the page and try again." });
+  }
+  next();
+}
+
+app.use("/api", (req, res, next) => {
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) return requireCsrf(req, res, next);
+  next();
+});
+
+const registerSchema = z.object({
+  email: z.string().trim().email().max(254),
+  username: z.string().trim().regex(/^[A-Za-z0-9_]{3,30}$/),
+  password: z.string().min(12).max(128),
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+});
+const loginSchema = z.object({
+  identifier: z.string().trim().min(3).max(254),
+  password: z.string().min(1).max(128)
+});
+const emailSchema = z.object({ email: z.string().trim().email().max(254) });
+const resetSchema = z.object({
+  token: z.string().min(20).max(200),
+  password: z.string().min(12).max(128)
+});
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(12).max(128)
+});
+
+function isAtLeast18(dateString) {
+  const birth = new Date(`${dateString}T00:00:00.000Z`);
+  if (Number.isNaN(birth.getTime()) || birth.toISOString().slice(0, 10) !== dateString) return false;
+  const today = new Date();
+  const cutoff = new Date(Date.UTC(today.getUTCFullYear() - 18, today.getUTCMonth(), today.getUTCDate()));
+  return birth <= cutoff;
+}
+
+function makeAppUrl(page, token) {
+  const base = config.APP_BASE_URL.endsWith("/") ? config.APP_BASE_URL : `${config.APP_BASE_URL}/`;
+  const url = new URL(page, base);
+  url.searchParams.set("token", token);
+  return url.toString();
+}
+
+async function requireAuth(req, res, next) {
+  try {
+    const token = req.cookies[SESSION_COOKIE];
+    if (!token) return res.status(401).json({ error: "Authentication required." });
+    const tokenHash = hashStoredToken(token);
+    const result = await pool.query(
+      `SELECT s.id AS session_id, s.user_id, u.email, u.username, u.status
+       FROM linkup.sessions s
+       JOIN linkup.users u ON u.id = s.user_id
+       WHERE s.token_hash = $1 AND s.revoked_at IS NULL
+         AND s.expires_at > now() AND u.status = 'active'
+       LIMIT 1`,
+      [tokenHash]
+    );
+    if (!result.rowCount) return res.status(401).json({ error: "Session is invalid or expired." });
+    req.auth = { ...result.rows[0], token };
+    await pool.query(
+      "UPDATE linkup.sessions SET last_seen_at = now() WHERE id = $1 AND last_seen_at < now() - interval '5 minutes'",
+      [req.auth.session_id]
+    );
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+function requirePermission(permissionKey) {
+  return asyncRoute(async (req, res, next) => {
+    const result = await pool.query(
+      `SELECT 1
+       FROM linkup.user_roles ur
+       JOIN linkup.role_permissions rp ON rp.role_id = ur.role_id
+       JOIN linkup.permissions p ON p.id = rp.permission_id
+       WHERE ur.user_id = $1 AND p.permission_key = $2
+       LIMIT 1`,
+      [req.auth.user_id, permissionKey]
+    );
+    if (!result.rowCount) return res.status(403).json({ error: "Insufficient permissions." });
+    next();
+  });
+}
+
+app.get("/api/health", asyncRoute(async (_req, res) => {
+  await pool.query("SELECT 1");
+  res.json({ status: "ok", service: "linkup-auth-api", database: "connected" });
+}));
+
+app.get("/api/auth/csrf", (req, res) => {
+  const nonce = randomToken();
+  res.cookie(CSRF_COOKIE, nonce, {
+    httpOnly: true,
+    secure: config.cookieSecure,
+    sameSite: "none",
+    path: "/",
+    maxAge: 2 * 60 * 60 * 1000
+  });
+  res.set("Cache-Control", "no-store");
+  res.json({ csrfToken: csrfTokenForNonce(nonce) });
+});
+
+app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
+  const parsed = registerSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid registration details.", details: parsed.error.issues.map(i => ({ field: i.path.join("."), message: i.message })) });
+  if (!isAtLeast18(parsed.data.dateOfBirth)) return res.status(400).json({ error: "LINKUP accounts are restricted to people aged 18 or older." });
+  if (!config.smtpConfigured) return res.status(503).json({ error: "Registration is temporarily unavailable because email verification is not configured." });
+
+  const email = parsed.data.email.toLowerCase();
+  const username = parsed.data.username;
+  const passwordHash = await hashPassword(parsed.data.password);
+  const rawToken = randomToken();
+  const tokenHash = hashStoredToken(rawToken);
+  const client = await pool.connect();
+  let userId;
+
+  try {
+    await client.query("BEGIN");
+    const inserted = await client.query(
+      `INSERT INTO linkup.users (email, username, password_hash, date_of_birth, status)
+       VALUES ($1, $2, $3, $4, 'pending_verification')
+       RETURNING id`,
+      [email, username, passwordHash, parsed.data.dateOfBirth]
+    );
+    userId = inserted.rows[0].id;
+    await client.query(
+      "INSERT INTO linkup.user_roles (user_id, role_id) SELECT $1, id FROM linkup.roles WHERE role_key = 'member'",
+      [userId]
+    );
+    await client.query(
+      `INSERT INTO linkup.account_tokens (user_id, token_type, token_hash, expires_at)
+       VALUES ($1, 'email_verification', $2, now() + ($3 * interval '1 hour'))`,
+      [userId, tokenHash, config.EMAIL_VERIFICATION_TTL_HOURS]
+    );
+    await audit(client, { subjectUserId: userId, eventType: "auth.registration_created", req, metadata: { email_domain: email.split("@")[1] } });
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    if (error.code === "23505") return res.status(409).json({ error: "That email address or username is already registered." });
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  try {
+    await sendVerificationEmail(email, makeAppUrl("verify-email.html", rawToken));
+  } catch (error) {
+    console.error("Verification email delivery failed:", error.code || error.message);
+    return res.status(503).json({ error: "Your account was created but the verification email could not be delivered. Request another verification email later." });
+  }
+  res.status(201).json({ message: "Account created. Check your email to verify your address before logging in." });
+}));
+
+app.post("/api/auth/resend-verification", authLimiter, asyncRoute(async (req, res) => {
+  const parsed = emailSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter a valid email address." });
+  const generic = { message: "If an eligible unverified account exists, a verification email will be sent." };
+  if (!config.smtpConfigured) return res.json(generic);
+
+  const email = parsed.data.email.toLowerCase();
+  const user = await pool.query("SELECT id, email FROM linkup.users WHERE lower(email) = $1 AND status = 'pending_verification' LIMIT 1", [email]);
+  if (!user.rowCount) return res.json(generic);
+
+  const rawToken = randomToken();
+  await pool.query(
+    `INSERT INTO linkup.account_tokens (user_id, token_type, token_hash, expires_at)
+     VALUES ($1, 'email_verification', $2, now() + ($3 * interval '1 hour'))`,
+    [user.rows[0].id, hashStoredToken(rawToken), config.EMAIL_VERIFICATION_TTL_HOURS]
+  );
+  try {
+    await sendVerificationEmail(email, makeAppUrl("verify-email.html", rawToken));
+  } catch (error) {
+    console.error("Verification resend failed:", error.code || error.message);
+  }
+  res.json(generic);
+}));
+
+app.post("/api/auth/verify-email", authLimiter, asyncRoute(async (req, res) => {
+  const parsed = z.object({ token: z.string().min(20).max(200) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Verification token is invalid or expired." });
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const token = await client.query(
+      `SELECT id, user_id FROM linkup.account_tokens
+       WHERE token_type = 'email_verification' AND token_hash = $1
+         AND consumed_at IS NULL AND expires_at > now()
+       FOR UPDATE`,
+      [hashStoredToken(parsed.data.token)]
+    );
+    if (!token.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Verification token is invalid or expired." });
+    }
+    await client.query("UPDATE linkup.account_tokens SET consumed_at = now() WHERE id = $1", [token.rows[0].id]);
+    await client.query(
+      "UPDATE linkup.users SET status = 'active', email_verified_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending_verification'",
+      [token.rows[0].user_id]
+    );
+    await audit(client, { subjectUserId: token.rows[0].user_id, eventType: "auth.email_verified", req });
+    await client.query("COMMIT");
+    res.json({ message: "Email verified. You can now log in." });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}));
+
+app.post("/api/auth/login", authLimiter, asyncRoute(async (req, res) => {
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter a valid username/email and password." });
+
+  const identifier = parsed.data.identifier.toLowerCase();
+  const found = await pool.query(
+    `SELECT id, email, username, password_hash, status
+     FROM linkup.users WHERE lower(email) = $1 OR lower(username) = $1 LIMIT 1`,
+    [identifier]
+  );
+  const user = found.rows[0];
+  const valid = user ? await verifyPassword(user.password_hash, parsed.data.password) : false;
+  if (!valid || user.status !== "active") {
+    await audit(pool, { actorUserId: user?.id || null, subjectUserId: user?.id || null, eventType: "auth.login", outcome: "failure", req });
+    return res.status(401).json({ error: "Invalid credentials or account not yet available." });
+  }
+
+  const rawToken = randomToken();
+  const ttlMs = config.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO linkup.sessions (user_id, token_hash, expires_at, user_agent, ip_address)
+       VALUES ($1, $2, now() + ($3 * interval '1 millisecond'), $4, $5)`,
+      [user.id, hashStoredToken(rawToken), ttlMs, req.get("user-agent") || null, req.ip || null]
+    );
+    await audit(client, { actorUserId: user.id, subjectUserId: user.id, eventType: "auth.login", req });
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+  setSessionCookie(res, rawToken, ttlMs);
+  res.set("Cache-Control", "no-store");
+  res.json({ message: "Logged in.", user: { id: user.id, email: user.email, username: user.username } });
+}));
+
+app.post("/api/auth/logout", asyncRoute(async (req, res) => {
+  const token = req.cookies[SESSION_COOKIE];
+  if (token) {
+    const result = await pool.query(
+      "UPDATE linkup.sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL RETURNING user_id",
+      [hashStoredToken(token)]
+    );
+    if (result.rowCount) await audit(pool, { actorUserId: result.rows[0].user_id, subjectUserId: result.rows[0].user_id, eventType: "auth.logout", req });
+  }
+  clearSessionCookie(res);
+  clearCsrfCookie(res);
+  res.json({ message: "Logged out." });
+}));
+
+app.post("/api/auth/logout-all", requireAuth, asyncRoute(async (req, res) => {
+  await pool.query("UPDATE linkup.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [req.auth.user_id]);
+  await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "auth.logout_all", req });
+  clearSessionCookie(res);
+  clearCsrfCookie(res);
+  res.json({ message: "All sessions have been revoked." });
+}));
+
+app.get("/api/auth/me", requireAuth, asyncRoute(async (req, res) => {
+  const result = await pool.query(
+    `SELECT u.id, u.email, u.username, u.date_of_birth, u.email_verified_at, u.created_at,
+       COALESCE(array_agg(DISTINCT r.role_key) FILTER (WHERE r.role_key IS NOT NULL), '{}') AS roles,
+       COALESCE(array_agg(DISTINCT p.permission_key) FILTER (WHERE p.permission_key IS NOT NULL), '{}') AS permissions
+     FROM linkup.users u
+     LEFT JOIN linkup.user_roles ur ON ur.user_id = u.id
+     LEFT JOIN linkup.roles r ON r.id = ur.role_id
+     LEFT JOIN linkup.role_permissions rp ON rp.role_id = r.id
+     LEFT JOIN linkup.permissions p ON p.id = rp.permission_id
+     WHERE u.id = $1
+     GROUP BY u.id`,
+    [req.auth.user_id]
+  );
+  res.set("Cache-Control", "no-store");
+  res.json({ user: result.rows[0] });
+}));
+
+app.post("/api/auth/password-reset/request", authLimiter, asyncRoute(async (req, res) => {
+  const parsed = emailSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter a valid email address." });
+  const generic = { message: "If an eligible account exists, password-reset instructions will be sent." };
+  if (!config.smtpConfigured) return res.json(generic);
+
+  const email = parsed.data.email.toLowerCase();
+  const found = await pool.query("SELECT id, email FROM linkup.users WHERE lower(email) = $1 AND status = 'active' LIMIT 1", [email]);
+  if (!found.rowCount) return res.json(generic);
+
+  const rawToken = randomToken();
+  await pool.query(
+    `INSERT INTO linkup.account_tokens (user_id, token_type, token_hash, expires_at)
+     VALUES ($1, 'password_reset', $2, now() + ($3 * interval '1 minute'))`,
+    [found.rows[0].id, hashStoredToken(rawToken), config.PASSWORD_RESET_TTL_MINUTES]
+  );
+  try {
+    await sendPasswordResetEmail(email, makeAppUrl("reset-password.html", rawToken));
+  } catch (error) {
+    console.error("Password reset email delivery failed:", error.code || error.message);
+  }
+  res.json(generic);
+}));
+
+app.post("/api/auth/password-reset/confirm", authLimiter, asyncRoute(async (req, res) => {
+  const parsed = resetSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Reset token or new password is invalid." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const token = await client.query(
+      `SELECT id, user_id FROM linkup.account_tokens
+       WHERE token_type = 'password_reset' AND token_hash = $1
+         AND consumed_at IS NULL AND expires_at > now()
+       FOR UPDATE`,
+      [hashStoredToken(parsed.data.token)]
+    );
+    if (!token.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Reset token is invalid or expired." });
+    }
+    const passwordHash = await hashPassword(parsed.data.password);
+    await client.query("UPDATE linkup.users SET password_hash = $1, updated_at = now() WHERE id = $2 AND status = 'active'", [passwordHash, token.rows[0].user_id]);
+    await client.query("UPDATE linkup.account_tokens SET consumed_at = now() WHERE id = $1", [token.rows[0].id]);
+    await client.query("UPDATE linkup.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [token.rows[0].user_id]);
+    await audit(client, { subjectUserId: token.rows[0].user_id, eventType: "auth.password_reset", req });
+    await client.query("COMMIT");
+    clearSessionCookie(res);
+    res.json({ message: "Password updated. Log in with your new password." });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}));
+
+app.post("/api/auth/password/change", requireAuth, asyncRoute(async (req, res) => {
+  const parsed = changePasswordSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Password details are invalid." });
+  const found = await pool.query("SELECT password_hash FROM linkup.users WHERE id = $1", [req.auth.user_id]);
+  if (!found.rowCount || !(await verifyPassword(found.rows[0].password_hash, parsed.data.currentPassword))) {
+    return res.status(400).json({ error: "Current password is incorrect." });
+  }
+  const passwordHash = await hashPassword(parsed.data.newPassword);
+  await pool.query("UPDATE linkup.users SET password_hash = $1, updated_at = now() WHERE id = $2", [passwordHash, req.auth.user_id]);
+  await pool.query("UPDATE linkup.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [req.auth.user_id]);
+  await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "auth.password_changed", req });
+  clearSessionCookie(res);
+  res.json({ message: "Password changed. Log in again with your new password." });
+}));
+
+app.get("/api/admin/audit-logs", requireAuth, requirePermission("audit_logs.read"), asyncRoute(async (req, res) => {
+  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
+  const result = await pool.query(
+    `SELECT id, actor_user_id, subject_user_id, event_type, outcome, metadata, created_at
+     FROM linkup.audit_logs ORDER BY created_at DESC LIMIT $1`,
+    [limit]
+  );
+  res.json({ auditLogs: result.rows });
+}));
+
+app.use((error, req, res, _next) => {
+  if (error.message === "Origin is not allowed.") return res.status(403).json({ error: "Origin is not allowed." });
+  console.error("API request failed:", error.code || error.message);
+  if (res.headersSent) return;
+  res.status(500).json({ error: "An unexpected server error occurred." });
+});
+
+module.exports = { app };
