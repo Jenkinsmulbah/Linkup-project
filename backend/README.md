@@ -5,12 +5,13 @@ Node.js API for account registration, email verification, login, session managem
 ## Architecture
 
 - Public website: GitHub Pages at `https://jenkinsmulbah.github.io/Linkup-project/`
-- API: separate Render Node.js web service
+- API: Railway Node.js service
 - Database: Neon PostgreSQL, database `linkup_db`, schema `linkup`
 - Password hashing: Argon2id
 - Sessions: random opaque browser token; only a peppered SHA-256 digest is stored in PostgreSQL
 - Authorization: database-backed roles and permissions
 - Audit: security-relevant account events recorded in `linkup.audit_logs`
+- Transactional email: Resend HTTPS API
 
 The API never exposes a database connection string or password hash to the browser. Do not place production secrets in GitHub.
 
@@ -21,15 +22,21 @@ Requires Node.js 22 or later.
 1. Copy `.env.example` to `.env`.
 2. Set `DATABASE_URL` to the Neon connection string for `linkup_db`.
 3. Set independent random values for `CSRF_SECRET` and `SESSION_PEPPER` (at least 32 characters each).
-4. Configure SMTP before enabling account registration and password reset.
+4. Create a Resend API key with Sending access, verify the sending domain, and set `RESEND_API_KEY` and `MAIL_FROM`.
 5. Install dependencies with `npm install`.
 6. Start with `npm run dev`.
 
 Use the Neon pooled connection string where available. Require TLS. The database role must have the minimum privileges needed for the `linkup` schema; do not use a browser-exposed credential.
 
+## Email delivery
+
+LINKUP sends verification and password-reset messages through the Resend HTTPS API. Keep `RESEND_API_KEY` only in the backend environment; never expose it in frontend code or source control. Use a Resend API key with Sending access, restricted to LINKUP's verified sending domain where possible. Set `MAIL_FROM` to an address on that verified domain.
+
+Email delivery remains disabled until both the API key and a non-placeholder sender address are configured. The API fails closed rather than silently creating an account without a working email-verification path.
+
 ## Dedicated database role
 
-Before connecting Render, create a restricted application role rather than using the Neon project owner. In Neon SQL Editor, run the statements in `ops/create-api-role.sql` after replacing its password placeholder with a unique strong password. Then obtain a connection string for database `linkup_db` and role `linkup_api` from Neon, and store it as Render's `DATABASE_URL`. Keep the password only in Neon/Render secret settings.
+Before connecting Railway, create a restricted application role rather than using the Neon project owner. In Neon SQL Editor, run the statements in `ops/create-api-role.sql` after replacing its password placeholder with a unique strong password. Then obtain a connection string for database `linkup_db` and role `linkup_api` from Neon, and store it as Railway's `DATABASE_URL`. Keep the password only in Neon/Railway secret settings.
 
 ## Required environment variables
 
@@ -37,13 +44,13 @@ Before connecting Render, create a restricted application role rather than using
 - `APP_BASE_URL`: public website base URL, including its project path, e.g. `https://jenkinsmulbah.github.io/Linkup-project`
 - `ALLOWED_ORIGINS`: comma-separated exact origins; use `https://jenkinsmulbah.github.io`, not a URL with a path
 - `CSRF_SECRET`, `SESSION_PEPPER`
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`
+- `RESEND_API_KEY`, `MAIL_FROM`
 
-Registration and password-reset mail fail closed when SMTP is not configured. SMTP is provider-neutral; select a delivery provider and enter its credentials in Render's environment settings, never in source control.
+Registration and password-reset email fail closed when Resend is not configured. Store all secrets in Railway environment variables, never in source control.
 
 ## Browser security model
 
-GitHub Pages and Render are cross-site. Production cookies therefore use `SameSite=None; Secure`. The session cookie is HttpOnly and Secure, and has the `__Host-` prefix. Session tokens are random opaque values; PostgreSQL stores only a keyed SHA-256 digest. TLS is required.
+GitHub Pages and Railway are cross-site. Production cookies therefore use `SameSite=None; Secure`. The session cookie is HttpOnly and Secure, and has the `__Host-` prefix. Session tokens are random opaque values; PostgreSQL stores only a keyed SHA-256 digest. TLS is required.
 
 The browser must call `GET /api/auth/csrf` with credentials included, retain the returned `csrfToken` in memory, and send it as `X-CSRF-Token` on every state-changing request. The server stores the nonce in an HttpOnly cookie and validates an HMAC. CORS permits only the configured exact origins and credentials. Do not use wildcard origins with credentialed requests.
 
@@ -71,7 +78,7 @@ All POST requests require a valid CSRF token. Browser requests that use cookies 
 
 Public registration always assigns the `member` role. It cannot assign administrator or owner roles.
 
-After a verified account has been created and SMTP delivery has been tested, the platform operator can run the one-time CLI command from a trusted environment:
+After a verified account has been created and email delivery has been tested, the platform operator can run the one-time CLI command from a trusted environment:
 
 ```sh
 npm run bootstrap:owner -- --email=verified-owner@example.com
@@ -81,15 +88,15 @@ The command requires the account to be active and email-verified, and refuses to
 
 ## Deployment notes
 
-Render settings:
+Railway settings:
 - Runtime: Node
 - Root directory: `backend`
 - Build command: `npm install`
 - Start command: `npm start`
 - Health check: `/api/health`
-- Branch: `phase-2-auth-backend` until reviewed and promoted intentionally
+- Branch: `main`
 
-Do not deploy until the SMTP provider and credentials are configured. Use Render environment variables for all secrets. Do not modify the existing Neroxa service.
+Do not expose production secrets in GitHub or browser code.
 
 ## Security limitations
 
