@@ -12,6 +12,8 @@ on:
       - "assets/js/workspace-client.js"
       - "workspace.html"
       - "assets/css/workspace.css"
+      - "manifest.webmanifest"
+      - "sw.js"
       - "login.html"
       - "signup.html"
       - "verify-email.html"
@@ -58,6 +60,7 @@ jobs:
           node --check assets/js/auth-client.js
           node --check assets/js/auth-config.js
           node --check assets/js/workspace-client.js
+          node --check sw.js
       - name: Run unit tests
         run: npm test
       - name: Commit generated lockfile
