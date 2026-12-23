@@ -134,7 +134,30 @@
         container.innerHTML = '<div class="empty-state">You have not created a project yet. Start with an idea you want to develop.</div>';
         return;
       }
-      container.innerHTML = data.projects.map(p => '<article class="project-item"><div class="project-item-top"><div><h3>' + escapeHtml(p.title) + '</h3><div class="member-meta">' + escapeHtml(p.summary || "No summary added") + '</div></div><span class="project-status">' + escapeHtml(p.status.replace("_"," ")) + '</span></div><p>' + escapeHtml(p.description || "No project description yet.") + '</p><div class="tag-row">' + (p.skills_needed || []).map(t => "<span>" + escapeHtml(t) + "</span>").join("") + '</div><div class="member-meta">' + escapeHtml(p.visibility) + " · Created " + new Date(p.created_at).toLocaleDateString() + "</div></article>").join("");
+      container.innerHTML = data.projects.map(p => `
+        <article class="project-item">
+          <div class="project-item-top">
+            <div><h3>${escapeHtml(p.title)}</h3><div class="member-meta">${escapeHtml(p.summary || "No summary added")}</div></div>
+            <span class="project-status">${escapeHtml(String(p.status).replace("_", " "))}</span>
+          </div>
+          <p>${escapeHtml(p.description || "No project description yet.")}</p>
+          <div class="tag-row">${(p.skills_needed || []).map(t => "<span>" + escapeHtml(t) + "</span>").join("")}</div>
+          <div class="member-meta">${escapeHtml(p.visibility)} · Created ${escapeHtml(new Date(p.created_at).toLocaleDateString())}</div>
+          <details class="project-edit">
+            <summary>Edit project details</summary>
+            <form class="project-edit-form" data-project-edit="${escapeHtml(p.id)}">
+              <label>Project title<input name="title" maxlength="120" required value="${escapeHtml(p.title)}"></label>
+              <label>Short summary<input name="summary" maxlength="240" value="${escapeHtml(p.summary || "")}"></label>
+              <label>Project description<textarea name="description" maxlength="2000" rows="3">${escapeHtml(p.description || "")}</textarea></label>
+              <label>Skills needed<input name="skillsNeeded" value="${escapeHtml((p.skills_needed || []).join(", "))}" placeholder="Separate with commas"></label>
+              <div class="form-grid">
+                <label>Visibility<select name="visibility"><option value="private" ${p.visibility === "private" ? "selected" : ""}>Private</option><option value="public" ${p.visibility === "public" ? "selected" : ""}>Public</option></select></label>
+                <label>Status<select name="status"><option value="draft" ${p.status === "draft" ? "selected" : ""}>Draft</option><option value="open" ${p.status === "open" ? "selected" : ""}>Open for collaborators</option></select></label>
+              </div>
+              <div class="card-actions"><button class="btn btn-primary btn-small" type="submit">Save changes</button><button class="btn btn-secondary btn-small" type="button" data-project-delete="${escapeHtml(p.id)}">Delete project</button></div>
+            </form>
+          </details>
+        </article>`).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
 
@@ -238,12 +261,48 @@
     renderOverview(data);
   }
 
+  document.addEventListener("submit", async event => {
+    const form = event.target.closest("[data-project-edit]");
+    if (!form) return;
+    event.preventDefault();
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await request("/api/workspace/projects/" + encodeURIComponent(form.dataset.projectEdit), {
+        method: "PATCH",
+        body: {
+          title: form.elements.title.value,
+          summary: form.elements.summary.value,
+          description: form.elements.description.value,
+          skillsNeeded: splitList(form.elements.skillsNeeded.value, 20),
+          visibility: form.elements.visibility.value,
+          status: form.elements.status.value
+        }
+      });
+      alertMessage(result.message, "success");
+      await loadProjects();
+      await refreshOverview();
+    } catch (error) {
+      alertMessage(error.message, "error");
+      button.disabled = false;
+    }
+  });
+
   document.addEventListener("click", async event => {
     const connect = event.target.closest("[data-connect]");
     const respond = event.target.closest("[data-respond]");
     const read = event.target.closest("[data-read-notification]");
+    const removeProject = event.target.closest("[data-project-delete]");
     try {
-      if (connect) {
+      if (removeProject) {
+        if (!window.confirm("Delete this project? This action cannot be undone.")) return;
+        removeProject.disabled = true;
+        const id = removeProject.dataset.projectDelete;
+        const result = await request("/api/workspace/projects/" + encodeURIComponent(id), { method: "DELETE", body: {} });
+        alertMessage(result.message, "success");
+        await loadProjects();
+        await refreshOverview();
+      } else if (connect) {
         connect.disabled = true;
         const result = await request("/api/workspace/connections", { method: "POST", body: { userId: connect.dataset.connect } });
         alertMessage(result.message, "success");
