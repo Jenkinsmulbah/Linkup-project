@@ -13,6 +13,7 @@ const {
 } = require("./security");
 const { sendVerificationEmail, sendPasswordResetEmail } = require("./mailer");
 const { createWorkspaceRouter } = require("./workspace");
+const { isAtLeast18 } = require("./age-eligibility");
 
 const app = express();
 app.disable("x-powered-by");
@@ -77,7 +78,8 @@ const registerSchema = z.object({
   email: z.string().trim().email().max(254),
   username: z.string().trim().regex(/^[A-Za-z0-9_]{3,30}$/),
   password: z.string().min(12).max(128),
-  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ageConfirmed: z.literal(true)
 });
 const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(254),
@@ -92,14 +94,6 @@ const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(128),
   newPassword: z.string().min(12).max(128)
 });
-
-function isAtLeast18(dateString) {
-  const birth = new Date(`${dateString}T00:00:00.000Z`);
-  if (Number.isNaN(birth.getTime()) || birth.toISOString().slice(0, 10) !== dateString) return false;
-  const today = new Date();
-  const cutoff = new Date(Date.UTC(today.getUTCFullYear() - 18, today.getUTCMonth(), today.getUTCDate()));
-  return birth <= cutoff;
-}
 
 function makeAppUrl(page, token) {
   const base = config.APP_BASE_URL.endsWith("/") ? config.APP_BASE_URL : `${config.APP_BASE_URL}/`;
@@ -224,7 +218,13 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
        VALUES ($1, 'email_verification', $2, now() + ($3 * interval '1 hour'))`,
       [userId, tokenHash, config.EMAIL_VERIFICATION_TTL_HOURS]
     );
-    await audit(client, { subjectUserId: userId, eventType: "auth.registration_created", req, metadata: { email_domain: email.split("@")[1] } });
+    await audit(client, { subjectUserId: userId, eventType: "auth.registration_created", req, metadata: {
+        email_domain: email.split("@")[1],
+        age_eligibility: "18_plus_self_declaration",
+        age_attestation: true,
+        terms_version: "2026-12-23",
+        privacy_policy_version: "2026-12-23"
+      } });
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
