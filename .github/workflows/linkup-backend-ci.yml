@@ -10,8 +10,11 @@ on:
       - "assets/js/auth-client.js"
       - "assets/js/auth-config.js"
       - "assets/js/workspace-client.js"
+      - "assets/js/site.js"
       - "workspace.html"
+      - "projects.html"
       - "assets/css/workspace.css"
+      - "assets/css/site.css"
       - "manifest.webmanifest"
       - "sw.js"
       - "login.html"
@@ -60,6 +63,7 @@ jobs:
           node --check assets/js/auth-client.js
           node --check assets/js/auth-config.js
           node --check assets/js/workspace-client.js
+          node --check assets/js/site.js
           node --check sw.js
       - name: Run unit tests
         run: npm test
