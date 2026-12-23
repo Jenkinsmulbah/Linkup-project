@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1424">
+  <meta name="description" content="Your LINKUP member workspace.">
+  <title>Member Workspace | LINKUP</title>
+  <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/workspace.css">
+</head>
+<body class="workspace-body">
+  <a class="skip-link" href="#workspace-main">Skip to workspace</a>
+  <header class="site-header workspace-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="index.html" aria-label="LINKUP home">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 4.8v14.4h12" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 7.2h5.6v5.6" stroke="#F6C15A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="brand-word">LINK<span>UP</span></span>
+      </a>
+      <div class="workspace-top-actions">
+        <span class="workspace-user" id="workspace-user-label">Member workspace</span>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">◐</button>
+        <button class="btn btn-secondary btn-small" type="button" id="logout-button">Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="workspace-main" class="workspace-shell">
+    <aside class="workspace-sidebar" aria-label="Workspace navigation">
+      <div class="workspace-sidebar-label">WORKSPACE</div>
+      <button class="workspace-nav active" type="button" data-view="home"><span>⌂</span> Overview</button>
+      <button class="workspace-nav" type="button" data-view="profile"><span>◉</span> My profile</button>
+      <button class="workspace-nav" type="button" data-view="discover"><span>⌕</span> Discover people</button>
+      <button class="workspace-nav" type="button" data-view="projects"><span>▦</span> My projects</button>
+      <button class="workspace-nav" type="button" data-view="connections"><span>↗</span> Connections</button>
+      <button class="workspace-nav" type="button" data-view="notifications"><span>◌</span> Notifications <span class="nav-count" id="notification-count" hidden>0</span></button>
+      <div class="sidebar-bottom">
+        <div class="sidebar-purpose"><strong>Meet. Connect. Build.</strong><span>Make your next connection count.</span></div>
+        <a href="privacy-policy.html">Privacy</a>
+        <a href="terms-and-conditions.html">Terms</a>
+      </div>
+    </aside>
+
+    <section class="workspace-content">
+      <div class="workspace-alert" id="workspace-alert" role="status" aria-live="polite" hidden></div>
+
+      <section data-workspace-view="home">
+        <div class="workspace-heading">
+          <div><span class="eyebrow">YOUR WORKSPACE</span><h1 id="welcome-heading">Welcome to LINKUP</h1><p>Find people who share your direction. Build something together.</p></div>
+          <button class="btn btn-primary" type="button" data-go-view="projects">＋ Create a project</button>
+        </div>
+        <div class="workspace-stats">
+          <article class="workspace-stat"><span>My projects</span><strong id="stat-projects">—</strong><small>Ideas you are developing</small></article>
+          <article class="workspace-stat"><span>Connections</span><strong id="stat-connections">—</strong><small>People in your network</small></article>
+          <article class="workspace-stat"><span>Requests</span><strong id="stat-requests">—</strong><small>Waiting for your response</small></article>
+          <article class="workspace-stat"><span>Unread</span><strong id="stat-unread">—</strong><small>Workspace notifications</small></article>
+        </div>
+        <div class="workspace-grid">
+          <article class="workspace-panel profile-progress">
+            <div class="panel-heading"><div><span class="eyebrow">YOUR PRESENCE</span><h2>Build your profile</h2></div><span class="panel-icon">◉</span></div>
+            <p>A clear profile helps people understand what you know, what interests you and what you want to build.</p>
+            <div class="progress-track"><span id="profile-progress-bar"></span></div>
+            <div class="progress-meta"><strong id="profile-progress-text">Profile setup</strong><button class="text-link" type="button" data-go-view="profile">Edit profile →</button></div>
+            <div class="profile-checks" id="profile-checks"></div>
+          </article>
+          <article class="workspace-panel">
+            <div class="panel-heading"><div><span class="eyebrow">NEXT STEP</span><h2>Find collaborators</h2></div><span class="panel-icon">↗</span></div>
+            <p>Discover members by shared interests, skills and goals. No follower counts or popularity rankings.</p>
+            <button class="btn btn-secondary" type="button" data-go-view="discover">Explore people</button>
+          </article>
+        </div>
+        <article class="workspace-panel recent-panel"><div class="panel-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Notifications</h2></div><button class="text-link" type="button" data-go-view="notifications">View all →</button></div><div id="recent-notifications" class="empty-state compact-empty">Your workspace activity will appear here.</div></article>
+      </section>
+
+      <section data-workspace-view="profile" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">MEMBER PROFILE</span><h1>Introduce yourself.</h1><p>Share enough context for potential collaborators to understand how you can work together.</p></div></div>
+        <form id="profile-form" class="workspace-panel workspace-form">
+          <div class="form-grid">
+            <label>Display name<input name="displayName" maxlength="80" required></label>
+            <label>Professional or personal headline<input name="headline" maxlength="120" placeholder="e.g. Aspiring software engineer"></label>
+            <label class="full-field">About you<textarea name="bio" maxlength="600" rows="4" placeholder="What are you interested in learning, exploring or building?"></textarea></label>
+            <label>City<input name="city" maxlength="80" placeholder="Optional"></label>
+            <label>Country<input name="country" maxlength="80" placeholder="Optional"></label>
+            <label class="full-field">Skills <span class="field-hint">Separate items with commas (maximum 20).</span><input name="skills" placeholder="Linux, Python, UI design"></label>
+            <label class="full-field">Interests <span class="field-hint">Separate items with commas (maximum 20).</span><input name="interests" placeholder="Cybersecurity, chemistry, education"></label>
+            <label class="full-field">Goals <span class="field-hint">Separate items with commas (maximum 10).</span><input name="goals" placeholder="Build a useful product, find a research partner"></label>
+          </div>
+          <div class="form-options"><label class="check-option"><input type="checkbox" name="discoverable" checked> Allow other members to discover my profile</label><label class="check-option"><input type="checkbox" name="openToCollaborate" checked> Open to collaboration</label></div>
+          <div class="form-footer"><span class="field-hint">Your exact location is not collected or displayed by this profile.</span><button class="btn btn-primary" type="submit">Save profile</button></div>
+        </form>
+      </section>
+
+      <section data-workspace-view="discover" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">PEOPLE</span><h1>Find your collaborators.</h1><p>Search public member profiles by skills, interests, goals or location.</p></div></div>
+        <form id="discover-form" class="search-bar"><input name="q" maxlength="80" placeholder="Try “Python”, “research” or “design”"><button class="btn btn-primary" type="submit">Search</button></form>
+        <div id="discover-results" class="member-grid"><div class="empty-state">Loading member profiles…</div></div>
+      </section>
+
+      <section data-workspace-view="projects" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">PROJECTS</span><h1>Turn an idea into a project.</h1><p>Describe what you want to build and the skills you need.</p></div></div>
+        <form id="project-form" class="workspace-panel workspace-form">
+          <h2>Create a project</h2>
+          <div class="form-grid">
+            <label>Project title<input name="title" maxlength="120" required placeholder="What are you building?"></label>
+            <label>Short summary<input name="summary" maxlength="240" placeholder="One or two sentences about the idea"></label>
+            <label class="full-field">Project description<textarea name="description" maxlength="2000" rows="4" placeholder="Purpose, problem, intended outcome and current stage"></textarea></label>
+            <label>Visibility<select name="visibility"><option value="private">Private — only you</option><option value="public">Public — discoverable by members</option></select></label>
+            <label>Initial status<select name="status"><option value="draft">Draft</option><option value="open">Open for collaborators</option></select></label>
+            <label class="full-field">Skills needed <span class="field-hint">Separate items with commas (maximum 20).</span><input name="skillsNeeded" placeholder="Backend development, research, writing"></label>
+          </div>
+          <div class="form-footer"><span class="field-hint">Public projects marked “Open” can appear in member discovery.</span><button class="btn btn-primary" type="submit">Create project</button></div>
+        </form>
+        <div class="section-subhead"><h2>Your projects</h2><span id="project-count" class="field-hint">0 projects</span></div>
+        <div id="my-projects" class="project-list"><div class="empty-state">Your projects will appear here.</div></div>
+      </section>
+
+      <section data-workspace-view="connections" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">YOUR NETWORK</span><h1>Connections.</h1><p>Manage incoming requests and the people you have connected with.</p></div></div>
+        <div id="connection-results" class="member-grid"><div class="empty-state">Loading connections…</div></div>
+      </section>
+
+      <section data-workspace-view="notifications" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">UPDATES</span><h1>Notifications.</h1><p>Keep track of connection requests and workspace activity.</p></div></div>
+        <div id="notification-results" class="notification-list"><div class="empty-state">Loading notifications…</div></div>
+      </section>
+    </section>
+  </main>
+
+  <script src="assets/js/site.js"></script>
+  <script src="assets/js/auth-config.js"></script>
+  <script src="assets/js/workspace-client.js"></script>
+</body>
+</html>
