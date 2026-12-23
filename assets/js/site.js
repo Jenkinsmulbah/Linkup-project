@@ -1,7 +1,7 @@
 (() => {
  const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
  const data=window.LINKUP_DATA||{projects:[],people:[],communities:[]};
- const authBaseUrl=""; // Set this to the separately deployed LINKUP application URL when available.
+ const authBaseUrl=window.LINKUP_API_BASE_URL||"";
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const projectCard=p=>`<article class="project-card"><a href="project.html?id=${encodeURIComponent(p.id)}" aria-label="View ${esc(p.title)}"><div class="card-image"><img src="${esc(p.image)}" alt="" loading="lazy"><span class="pill">${esc(p.category)}</span></div><div class="card-body"><div class="card-meta"><span class="sample-label">${p.featured?"Featured example":"Project example"}</span><span class="inline-note">${esc(p.status)}</span></div><h3>${esc(p.title)}</h3><p>${esc(p.description)}</p><div class="skill-list">${p.skills.slice(0,3).map(s=>`<span class="skill">${esc(s)}</span>`).join("")}</div><div class="card-foot"><span>${esc(p.team)}</span><strong class="text-link">View project →</strong></div></div></a></article>`;
  const personCard=p=>`<article class="person-card"><div class="person-top"><img class="avatar" src="${esc(p.image)}" alt="" loading="lazy"><div><h3>${esc(p.name)}</h3><div class="role">${esc(p.role)}</div></div></div><p>${esc(p.bio)}</p><div class="skill-list">${p.skills.map(s=>`<span class="skill">${esc(s)}</span>`).join("")}</div><div class="card-foot"><span>${esc(p.area)}</span><span>Goal-led profile</span></div></article>`;
@@ -32,12 +32,58 @@
  const hp=$("[data-home-projects]"); if(hp) hp.innerHTML=data.projects.filter(p=>p.featured).slice(0,3).map(projectCard).join("");
  const hpeople=$("[data-home-people]"); if(hpeople) hpeople.innerHTML=data.people.slice(0,3).map(personCard).join("");
  const hc=$("[data-home-communities]"); if(hc) hc.innerHTML=data.communities.map(communityCard).join("");
- // Project listing filters
+ // Live public project listings from the LINKUP API
  const pg=$("[data-project-grid]");
  if(pg){
-  const search=$("[data-project-search]"),cat=$("[data-project-category]"),sort=$("[data-project-sort]"),count=$("[data-project-count]"),empty=$("[data-project-empty]");
-  const render=()=>{let rows=[...data.projects];const q=(search.value||"").toLowerCase().trim();if(q)rows=rows.filter(p=>[p.title,p.description,p.category,...p.skills].join(" ").toLowerCase().includes(q));if(cat.value)rows=rows.filter(p=>p.category===cat.value);if(sort.value==="newest")rows.sort((a,b)=>b.date.localeCompare(a.date));if(sort.value==="title")rows.sort((a,b)=>a.title.localeCompare(b.title));if(sort.value==="featured")rows.sort((a,b)=>Number(b.featured)-Number(a.featured));pg.innerHTML=rows.map(projectCard).join("");count.textContent=`${rows.length} ${rows.length===1?"project":"projects"} available`;empty.style.display=rows.length?"none":"block";};
-  [search,cat,sort].forEach(el=>el.addEventListener("input",render));$("[data-clear-project-filters]")?.addEventListener("click",()=>{search.value="";cat.value="";sort.value="featured";render();});render();
+  const search=$("[data-project-search]"),sort=$("[data-project-sort]"),count=$("[data-project-count]"),empty=$("[data-project-empty]");
+  let publicProjects=[];
+  const card=p=>{
+   const skills=Array.isArray(p.skills_needed)?p.skills_needed:[];
+   const location=[p.owner_city,p.owner_country].filter(Boolean).join(", ");
+   const owner=[p.owner_name||"LINKUP member",p.owner_headline].filter(Boolean).join(" · ");
+   return `<article class="project-card live-project-card">
+    <div class="card-body">
+     <div class="card-meta"><span class="sample-label">Open collaboration project</span><span class="inline-note">Public</span></div>
+     <h3>${esc(p.title)}</h3>
+     <p class="live-project-summary">${esc(p.summary||"")}</p>
+     <p>${esc(p.description||"The project owner has not added a detailed description yet.")}</p>
+     <div class="skill-list">${skills.map(skill=>`<span class="skill">${esc(skill)}</span>`).join("")}</div>
+     <div class="card-foot"><span>${esc(owner)}${location?" · "+esc(location):""}</span><span>${esc(new Date(p.created_at).toLocaleDateString())}</span></div>
+     <a class="btn btn-primary btn-small live-project-action" href="login.html">Sign in to connect</a>
+    </div>
+   </article>`;
+  };
+  const render=()=>{
+   const q=(search.value||"").toLowerCase().trim();
+   let rows=publicProjects.filter(p=>!q||[p.title,p.summary,p.description,p.owner_name,p.owner_headline,...(p.skills_needed||[])].join(" ").toLowerCase().includes(q));
+   if(sort.value==="title")rows.sort((a,b)=>a.title.localeCompare(b.title));
+   else rows.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+   pg.innerHTML=rows.map(card).join("");
+   count.textContent=`${rows.length} ${rows.length===1?"public project":"public projects"} open for collaboration`;
+   empty.style.display=rows.length?"none":"block";
+   if(!rows.length){empty.querySelector("h3").textContent=publicProjects.length?"No matching projects":"No public projects are open for collaboration yet";empty.querySelector("p").textContent=publicProjects.length?"Try another search term.":"Projects will appear here when members publish them with public visibility and open collaboration status.";}
+  };
+  const load=async()=>{
+   pg.innerHTML='<div class="empty-state" style="display:block">Loading public projects…</div>';
+   empty.style.display="none";
+   if(!authBaseUrl){pg.innerHTML="";empty.style.display="block";empty.querySelector("h3").textContent="Project listings are temporarily unavailable";empty.querySelector("p").textContent="The public project service has not been configured.";return;}
+   try{
+    const response=await fetch(authBaseUrl+"/api/public/projects",{headers:{Accept:"application/json"},credentials:"omit"});
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(payload.error||"Could not load public projects.");
+    publicProjects=Array.isArray(payload.projects)?payload.projects:[];
+    render();
+   }catch(error){
+    pg.innerHTML="";
+    empty.style.display="block";
+    empty.querySelector("h3").textContent="We couldn't load projects";
+    empty.querySelector("p").textContent="Check your connection and try again. "+error.message;
+   }
+  };
+  search.addEventListener("input",render);
+  sort.addEventListener("change",render);
+  $("[data-clear-project-filters]")?.addEventListener("click",()=>{search.value="";sort.value="newest";render();});
+  load();
  }
  // People listing filters
  const peopleGrid=$("[data-people-grid]");
