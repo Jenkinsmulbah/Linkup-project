@@ -203,30 +203,51 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.post("/connections", asyncRoute(async (req, res) => {
     const parsed = connectionSchema.safeParse(req.body);
     if (!parsed.success || parsed.data.userId === req.auth.user_id) return res.status(400).json({ error: "Choose a valid member to connect with." });
-    const target = await pool.query(
-      `SELECT u.id
-       FROM linkup.users u
-       LEFT JOIN linkup.member_profiles mp ON mp.user_id = u.id
-       WHERE u.id = $1 AND u.status = 'active'
-         AND COALESCE(mp.discoverable, true) = true
-         AND COALESCE(mp.open_to_collaborate, true) = true`,
-      [parsed.data.userId]
-    );
-    if (!target.rowCount) return res.status(404).json({ error: "That member could not be found." });
-    const created = await pool.query(
-      `INSERT INTO linkup.connections (requester_user_id, addressee_user_id)
-       VALUES ($1,$2) ON CONFLICT DO NOTHING
-       RETURNING id`,
-      [req.auth.user_id, parsed.data.userId]
-    );
-    if (!created.rowCount) return res.status(409).json({ error: "A connection request or connection already exists." });
-    await pool.query(
-      `INSERT INTO linkup.notifications (user_id, actor_user_id, notification_type, title, body, resource_id)
-       VALUES ($1,$2,'connection_request','New connection request','Someone would like to connect with you.', $3)`,
-      [parsed.data.userId, req.auth.user_id, created.rows[0].id]
-    );
-    await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: parsed.data.userId, eventType: "workspace.connection_requested", req });
-    res.status(201).json({ message: "Connection request sent." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const target = await client.query(
+        `SELECT u.id
+         FROM linkup.users u
+         LEFT JOIN linkup.member_profiles mp ON mp.user_id = u.id
+         WHERE u.id = $1 AND u.status = 'active'
+           AND COALESCE(mp.discoverable, true) = true
+           AND COALESCE(mp.open_to_collaborate, true) = true
+         FOR UPDATE OF u`,
+        [parsed.data.userId]
+      );
+      if (!target.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "That member could not be found." });
+      }
+      const created = await client.query(
+        `INSERT INTO linkup.connections (requester_user_id, addressee_user_id)
+         VALUES ($1,$2) ON CONFLICT DO NOTHING
+         RETURNING id`,
+        [req.auth.user_id, parsed.data.userId]
+      );
+      if (!created.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "A connection request or connection already exists." });
+      }
+      await client.query(
+        `INSERT INTO linkup.notifications (user_id, actor_user_id, notification_type, title, body, resource_id)
+         VALUES ($1,$2,'connection_request','New connection request','Someone would like to connect with you.', $3)`,
+        [parsed.data.userId, req.auth.user_id, created.rows[0].id]
+      );
+      await audit(client, { actorUserId: req.auth.user_id, subjectUserId: parsed.data.userId, eventType: "workspace.connection_requested", req });
+      await client.query("COMMIT");
+      return res.status(201).json({ message: "Connection request sent." });
+    } catch (error) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (_rollbackError) {
+        // Preserve the original database error.
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
   }));
 
   router.post("/connections/:id/respond", asyncRoute(async (req, res) => {
