@@ -1,7 +1,7 @@
 (() => {
  const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
  const data=window.LINKUP_DATA||{projects:[],people:[],communities:[]};
- const authBaseUrl=window.LINKUP_API_BASE_URL||"";
+ const authBaseUrl=""; // Authentication pages remain on the main website.\n const apiBaseUrl=window.LINKUP_API_BASE_URL||"";
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const projectCard=p=>`<article class="project-card"><a href="project.html?id=${encodeURIComponent(p.id)}" aria-label="View ${esc(p.title)}"><div class="card-image"><img src="${esc(p.image)}" alt="" loading="lazy"><span class="pill">${esc(p.category)}</span></div><div class="card-body"><div class="card-meta"><span class="sample-label">${p.featured?"Featured example":"Project example"}</span><span class="inline-note">${esc(p.status)}</span></div><h3>${esc(p.title)}</h3><p>${esc(p.description)}</p><div class="skill-list">${p.skills.slice(0,3).map(s=>`<span class="skill">${esc(s)}</span>`).join("")}</div><div class="card-foot"><span>${esc(p.team)}</span><strong class="text-link">View project →</strong></div></div></a></article>`;
  const personCard=p=>`<article class="person-card"><div class="person-top"><img class="avatar" src="${esc(p.image)}" alt="" loading="lazy"><div><h3>${esc(p.name)}</h3><div class="role">${esc(p.role)}</div></div></div><p>${esc(p.bio)}</p><div class="skill-list">${p.skills.map(s=>`<span class="skill">${esc(s)}</span>`).join("")}</div><div class="card-foot"><span>${esc(p.area)}</span><span>Goal-led profile</span></div></article>`;
@@ -66,9 +66,9 @@
   const load=async()=>{
    pg.innerHTML='<div class="empty-state" style="display:block">Loading public projects…</div>';
    empty.style.display="none";
-   if(!authBaseUrl){pg.innerHTML="";empty.style.display="block";empty.querySelector("h3").textContent="Project listings are temporarily unavailable";empty.querySelector("p").textContent="The public project service has not been configured.";return;}
+   if(!apiBaseUrl){pg.innerHTML="";empty.style.display="block";empty.querySelector("h3").textContent="Project listings are temporarily unavailable";empty.querySelector("p").textContent="The public project service has not been configured.";return;}
    try{
-    const response=await fetch(authBaseUrl+"/api/public/projects",{headers:{Accept:"application/json"},credentials:"omit"});
+    const response=await fetch(apiBaseUrl+"/api/public/projects",{headers:{Accept:"application/json"},credentials:"omit"});
     const payload=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(payload.error||"Could not load public projects.");
     publicProjects=Array.isArray(payload.projects)?payload.projects:[];
