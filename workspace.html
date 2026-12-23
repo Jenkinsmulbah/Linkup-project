@@ -32,6 +32,7 @@
       <button class="workspace-nav active" type="button" data-view="home"><span>⌂</span> Overview</button>
       <button class="workspace-nav" type="button" data-view="profile"><span>◉</span> My profile</button>
       <button class="workspace-nav" type="button" data-view="discover"><span>⌕</span> Discover people</button>
+      <button class="workspace-nav" type="button" data-view="discover-projects"><span>▤</span> Discover projects</button>
       <button class="workspace-nav" type="button" data-view="projects"><span>▦</span> My projects</button>
       <button class="workspace-nav" type="button" data-view="connections"><span>↗</span> Connections</button>
       <button class="workspace-nav" type="button" data-view="notifications"><span>◌</span> Notifications <span class="nav-count" id="notification-count" hidden>0</span></button>
@@ -96,6 +97,12 @@
         <div class="workspace-heading"><div><span class="eyebrow">PEOPLE</span><h1>Find your collaborators.</h1><p>Search public member profiles by skills, interests, goals or location.</p></div></div>
         <form id="discover-form" class="search-bar"><input name="q" maxlength="80" placeholder="Try “Python”, “research” or “design”"><button class="btn btn-primary" type="submit">Search</button></form>
         <div id="discover-results" class="member-grid"><div class="empty-state">Loading member profiles…</div></div>
+      </section>
+
+      <section data-workspace-view="discover-projects" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">OPEN PROJECTS</span><h1>Find work worth contributing to.</h1><p>Explore public projects that are open to collaborators and connect with their owners.</p></div></div>
+        <form id="discover-projects-form" class="search-bar"><input name="q" maxlength="80" placeholder="Search projects, skills or ideas"><button class="btn btn-primary" type="submit">Search</button></form>
+        <div id="discover-project-results" class="member-grid"><div class="empty-state">Loading public projects…</div></div>
       </section>
 
       <section data-workspace-view="projects" hidden>
