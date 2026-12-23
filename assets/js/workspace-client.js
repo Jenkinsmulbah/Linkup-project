@@ -1,0 +1,271 @@
+(() => {
+  "use strict";
+  const API = String(window.LINKUP_API_BASE_URL || "").replace(/\/$/, "");
+  const $ = (s, root = document) => root.querySelector(s);
+  const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+  let csrfToken = "";
+  let currentUser = null;
+  let profile = null;
+
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[ch]));
+
+  function alertMessage(message, kind = "info") {
+    const node = $("#workspace-alert");
+    node.textContent = message;
+    node.dataset.kind = kind;
+    node.hidden = false;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function request(path, options = {}) {
+    if (!API) throw new Error("The LINKUP API address is not configured.");
+    const method = (options.method || "GET").toUpperCase();
+    const headers = { Accept: "application/json", ...(options.headers || {}) };
+    if (options.body) headers["Content-Type"] = "application/json";
+    if (method !== "GET") {
+      if (!csrfToken) {
+        const csrf = await fetch(API + "/api/auth/csrf", { credentials: "include", headers: { Accept: "application/json" } });
+        const payload = await csrf.json().catch(() => ({}));
+        if (!csrf.ok || !payload.csrfToken) throw new Error(payload.error || "Could not initialize secure requests.");
+        csrfToken = payload.csrfToken;
+      }
+      headers["X-CSRF-Token"] = csrfToken;
+    }
+    const response = await fetch(API + path, {
+      ...options, method, headers, credentials: "include",
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      window.location.replace("login.html?next=workspace");
+      throw new Error("Your session has expired. Please sign in again.");
+    }
+    if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+    return data;
+  }
+
+  function splitList(value, max) {
+    return String(value || "").split(",").map(item => item.trim()).filter(Boolean).slice(0, max);
+  }
+
+  function switchView(name) {
+    $$("[data-workspace-view]").forEach(section => { section.hidden = section.dataset.workspaceView !== name; });
+    $$(".workspace-nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
+    const loaders = { profile: loadProfile, discover: loadDiscover, projects: loadProjects, connections: loadConnections, notifications: loadNotifications };
+    if (loaders[name]) loaders[name]();
+  }
+
+  function profileProgress(p) {
+    const checks = [
+      ["Display name", Boolean(p.display_name)],
+      ["Headline", Boolean(p.headline)],
+      ["About you", Boolean(p.bio)],
+      ["Location", Boolean(p.city || p.country)],
+      ["Skills", (p.skills || []).length > 0],
+      ["Interests", (p.interests || []).length > 0],
+      ["Goals", (p.goals || []).length > 0]
+    ];
+    const done = checks.filter(([, ok]) => ok).length;
+    $("#profile-progress-bar").style.width = Math.round(done / checks.length * 100) + "%";
+    $("#profile-progress-text").textContent = done + " of " + checks.length + " profile details added";
+    $("#profile-checks").innerHTML = checks.map(([label, ok]) => '<span class="' + (ok ? "done" : "") + '">' + (ok ? "✓ " : "○ ") + escapeHtml(label) + "</span>").join("");
+  }
+
+  function renderOverview(data) {
+    profile = data.profile;
+    const firstName = (profile.display_name || currentUser.username || "member").split(" ")[0];
+    $("#welcome-heading").textContent = "Welcome, " + firstName + ".";
+    $("#workspace-user-label").textContent = "@" + currentUser.username;
+    $("#stat-projects").textContent = data.stats.projects;
+    $("#stat-connections").textContent = data.stats.connections;
+    $("#stat-requests").textContent = data.stats.incoming_requests;
+    $("#stat-unread").textContent = data.stats.unread_notifications;
+    const count = Number(data.stats.unread_notifications || 0);
+    $("#notification-count").textContent = count;
+    $("#notification-count").hidden = count === 0;
+    profileProgress(profile);
+    loadRecentNotifications();
+  }
+
+  async function loadProfile() {
+    try {
+      const data = await request("/api/workspace/profile");
+      const p = data.profile;
+      profile = p;
+      const form = $("#profile-form");
+      for (const [field, key] of [["displayName","display_name"],["headline","headline"],["bio","bio"],["city","city"],["country","country"]]) form.elements[field].value = p[key] || "";
+      for (const [field, key] of [["skills","skills"],["interests","interests"],["goals","goals"]]) form.elements[field].value = (p[key] || []).join(", ");
+      form.elements.discoverable.checked = p.discoverable;
+      form.elements.openToCollaborate.checked = p.open_to_collaborate;
+    } catch (error) { alertMessage(error.message, "error"); }
+  }
+
+  async function loadDiscover(query = "") {
+    const container = $("#discover-results");
+    container.innerHTML = '<div class="empty-state">Searching member profiles…</div>';
+    try {
+      const data = await request("/api/workspace/discover?q=" + encodeURIComponent(query));
+      if (!data.people.length) {
+        container.innerHTML = '<div class="empty-state">No public member profiles match that search yet. Try another skill or interest.</div>';
+        return;
+      }
+      container.innerHTML = data.people.map(person => {
+        const location = [person.city, person.country].filter(Boolean).join(", ");
+        const tags = [...(person.skills || []), ...(person.interests || [])].slice(0, 7);
+        return '<article class="member-card"><h3>' + escapeHtml(person.display_name) + '</h3><div class="member-meta">@' + escapeHtml(person.username) + (location ? " · " + escapeHtml(location) : "") + '</div><p>' + escapeHtml(person.headline || "LINKUP member") + '</p><p>' + escapeHtml(person.bio || "This member has not added an introduction yet.") + '</p><div class="tag-row">' + tags.map(t => "<span>" + escapeHtml(t) + "</span>").join("") + '</div><div class="card-actions">' + (person.open_to_collaborate ? '<button class="btn btn-primary btn-small" data-connect="' + escapeHtml(person.user_id) + '">Connect</button>' : '<span class="member-meta">Not currently open to collaboration</span>') + '</div></article>';
+      }).join("");
+    } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
+  }
+
+  async function loadProjects() {
+    const container = $("#my-projects");
+    container.innerHTML = '<div class="empty-state">Loading your projects…</div>';
+    try {
+      const data = await request("/api/workspace/projects");
+      $("#project-count").textContent = data.projects.length + (data.projects.length === 1 ? " project" : " projects");
+      if (!data.projects.length) {
+        container.innerHTML = '<div class="empty-state">You have not created a project yet. Start with an idea you want to develop.</div>';
+        return;
+      }
+      container.innerHTML = data.projects.map(p => '<article class="project-item"><div class="project-item-top"><div><h3>' + escapeHtml(p.title) + '</h3><div class="member-meta">' + escapeHtml(p.summary || "No summary added") + '</div></div><span class="project-status">' + escapeHtml(p.status.replace("_"," ")) + '</span></div><p>' + escapeHtml(p.description || "No project description yet.") + '</p><div class="tag-row">' + (p.skills_needed || []).map(t => "<span>" + escapeHtml(t) + "</span>").join("") + '</div><div class="member-meta">' + escapeHtml(p.visibility) + " · Created " + new Date(p.created_at).toLocaleDateString() + "</div></article>").join("");
+    } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
+  }
+
+  async function loadConnections() {
+    const container = $("#connection-results");
+    container.innerHTML = '<div class="empty-state">Loading connections…</div>';
+    try {
+      const data = await request("/api/workspace/connections");
+      if (!data.connections.length) { container.innerHTML = '<div class="empty-state">Your network is empty for now. Discover members and send a connection request.</div>'; return; }
+      container.innerHTML = data.connections.map(c => {
+        const incoming = c.status === "pending" && c.addressee_user_id === currentUser.id;
+        const outgoing = c.status === "pending" && c.requester_user_id === currentUser.id;
+        return '<article class="member-card"><h3>' + escapeHtml(c.display_name) + '</h3><div class="member-meta">@' + escapeHtml(c.username) + '</div><p>' + escapeHtml(c.headline || "LINKUP member") + '</p><div class="card-actions">' + (incoming ? '<button class="btn btn-primary btn-small" data-respond="' + c.id + '" data-status="accepted">Accept</button><button class="btn btn-secondary btn-small" data-respond="' + c.id + '" data-status="declined">Decline</button>' : '<span class="project-status">' + (outgoing ? "Request sent" : escapeHtml(c.status)) + '</span>') + '</div></article>';
+      }).join("");
+    } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
+  }
+
+  function renderNotifications(rows, target) {
+    if (!rows.length) { target.innerHTML = '<div class="empty-state">No notifications yet. Updates will appear here when people connect with you.</div>'; return; }
+    target.innerHTML = rows.map(n => '<article class="notification-item ' + (!n.read_at ? "unread" : "") + '"><div class="notification-top"><h3>' + escapeHtml(n.title) + '</h3><span class="notification-time">' + new Date(n.created_at).toLocaleString() + '</span></div><p>' + escapeHtml(n.body) + '</p>' + (!n.read_at ? '<button class="text-link" type="button" data-read-notification="' + n.id + '">Mark as read</button>' : '<span class="notification-time">Read</span>') + '</article>').join("");
+  }
+
+  async function loadNotifications() {
+    const container = $("#notification-results");
+    container.innerHTML = '<div class="empty-state">Loading notifications…</div>';
+    try { const data = await request("/api/workspace/notifications"); renderNotifications(data.notifications, container); }
+    catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
+  }
+
+  async function loadRecentNotifications() {
+    try {
+      const data = await request("/api/workspace/notifications");
+      renderNotifications(data.notifications.slice(0, 3), $("#recent-notifications"));
+    } catch (_) { $("#recent-notifications").textContent = "Recent activity is temporarily unavailable."; }
+  }
+
+  async function initialize() {
+    if (!API) { alertMessage("The LINKUP API address is not configured.", "error"); return; }
+    try {
+      const data = await request("/api/auth/me");
+      currentUser = data.user;
+      const overview = await request("/api/workspace/overview");
+      renderOverview(overview);
+    } catch (error) {
+      if (!location.href.includes("login.html")) alertMessage(error.message, "error");
+    }
+  }
+
+  $$(".workspace-nav").forEach(button => button.addEventListener("click", () => switchView(button.dataset.view)));
+  $$("[data-go-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.goView)));
+
+  $("#profile-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const body = {
+        displayName: form.elements.displayName.value,
+        headline: form.elements.headline.value,
+        bio: form.elements.bio.value,
+        city: form.elements.city.value,
+        country: form.elements.country.value,
+        skills: splitList(form.elements.skills.value, 20),
+        interests: splitList(form.elements.interests.value, 20),
+        goals: splitList(form.elements.goals.value, 10),
+        discoverable: form.elements.discoverable.checked,
+        openToCollaborate: form.elements.openToCollaborate.checked
+      };
+      const result = await request("/api/workspace/profile", { method: "POST", body });
+      profile = { ...profile, ...result.profile };
+      profileProgress(profile);
+      alertMessage(result.message, "success");
+    } catch (error) { alertMessage(error.message, "error"); }
+    finally { button.disabled = false; }
+  });
+
+  $("#discover-form").addEventListener("submit", event => { event.preventDefault(); loadDiscover(event.currentTarget.elements.q.value); });
+
+  $("#project-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await request("/api/workspace/projects", { method: "POST", body: {
+        title: form.elements.title.value, summary: form.elements.summary.value,
+        description: form.elements.description.value, visibility: form.elements.visibility.value,
+        status: form.elements.status.value, skillsNeeded: splitList(form.elements.skillsNeeded.value, 20)
+      }});
+      form.reset();
+      alertMessage(result.message, "success");
+      await loadProjects();
+      await refreshOverview();
+    } catch (error) { alertMessage(error.message, "error"); }
+    finally { button.disabled = false; }
+  });
+
+  async function refreshOverview() {
+    const data = await request("/api/workspace/overview");
+    renderOverview(data);
+  }
+
+  document.addEventListener("click", async event => {
+    const connect = event.target.closest("[data-connect]");
+    const respond = event.target.closest("[data-respond]");
+    const read = event.target.closest("[data-read-notification]");
+    try {
+      if (connect) {
+        connect.disabled = true;
+        const result = await request("/api/workspace/connections", { method: "POST", body: { userId: connect.dataset.connect } });
+        alertMessage(result.message, "success");
+        connect.textContent = "Request sent";
+        await refreshOverview();
+      } else if (respond) {
+        respond.disabled = true;
+        const result = await request("/api/workspace/connections/" + encodeURIComponent(respond.dataset.respond) + "/respond", { method: "POST", body: { status: respond.dataset.status } });
+        alertMessage(result.message, "success");
+        await loadConnections();
+        await refreshOverview();
+      } else if (read) {
+        read.disabled = true;
+        await request("/api/workspace/notifications/" + encodeURIComponent(read.dataset.readNotification) + "/read", { method: "POST", body: {} });
+        await loadNotifications();
+        await refreshOverview();
+      }
+    } catch (error) { alertMessage(error.message, "error"); }
+  });
+
+  $("#logout-button").addEventListener("click", async () => {
+    const button = $("#logout-button");
+    button.disabled = true;
+    try { await request("/api/auth/logout", { method: "POST", body: {} }); }
+    catch (_) {}
+    window.location.replace("login.html");
+  });
+
+  initialize();
+})();
