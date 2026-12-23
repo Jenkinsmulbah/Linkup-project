@@ -53,7 +53,7 @@
   function switchView(name) {
     $$("[data-workspace-view]").forEach(section => { section.hidden = section.dataset.workspaceView !== name; });
     $$(".workspace-nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
-    const loaders = { profile: loadProfile, discover: loadDiscover, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
+    const loaders = { profile: loadProfile, discover: loadDiscover, "discover-projects": loadDiscoverProjects, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
     if (loaders[name]) loaders[name]();
   }
 
@@ -121,6 +121,26 @@
         const tags = [...(person.skills || []), ...(person.interests || [])].slice(0, 7);
         return '<article class="member-card"><h3>' + escapeHtml(person.display_name) + '</h3><div class="member-meta">@' + escapeHtml(person.username) + (location ? " · " + escapeHtml(location) : "") + '</div><p>' + escapeHtml(person.headline || "LINKUP member") + '</p><p>' + escapeHtml(person.bio || "This member has not added an introduction yet.") + '</p><div class="tag-row">' + tags.map(t => "<span>" + escapeHtml(t) + "</span>").join("") + '</div><div class="card-actions">' + (person.open_to_collaborate ? '<button class="btn btn-primary btn-small" data-connect="' + escapeHtml(person.user_id) + '">Connect</button>' : '<span class="member-meta">Not currently open to collaboration</span>') + '</div></article>';
       }).join("");
+    } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
+  }
+
+  async function loadDiscoverProjects(query = "") {
+    const container = $("#discover-project-results");
+    container.innerHTML = '<div class="empty-state">Searching public projects…</div>';
+    try {
+      const data = await request("/api/workspace/discover/projects?q=" + encodeURIComponent(query));
+      if (!data.projects.length) {
+        container.innerHTML = '<div class="empty-state">No public projects are open for collaboration yet. Check back as members publish their work.</div>';
+        return;
+      }
+      container.innerHTML = data.projects.map(p => `
+        <article class="project-item">
+          <div class="project-item-top"><div><h3>${escapeHtml(p.title)}</h3><div class="member-meta">Led by ${escapeHtml(p.owner_name || "LINKUP member")}${p.owner_headline ? " · " + escapeHtml(p.owner_headline) : ""}</div></div><span class="project-status">Open</span></div>
+          <div class="member-meta">${escapeHtml(p.summary || "No summary provided")}</div>
+          <p>${escapeHtml(p.description || "The project owner has not added a detailed description yet.")}</p>
+          <div class="tag-row">${(p.skills_needed || []).map(t => "<span>" + escapeHtml(t) + "</span>").join("")}</div>
+          <div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-connect="${escapeHtml(p.owner_user_id)}">Connect with project owner</button></div>
+        </article>`).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
 
@@ -236,6 +256,7 @@
   });
 
   $("#discover-form").addEventListener("submit", event => { event.preventDefault(); loadDiscover(event.currentTarget.elements.q.value); });
+  $("#discover-projects-form").addEventListener("submit", event => { event.preventDefault(); loadDiscoverProjects(event.currentTarget.elements.q.value); });
 
   $("#project-form").addEventListener("submit", async event => {
     event.preventDefault();
