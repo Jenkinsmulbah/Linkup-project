@@ -171,7 +171,7 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid registration details.", details: parsed.error.issues.map(i => ({ field: i.path.join("."), message: i.message })) });
   if (!isAtLeast18(parsed.data.dateOfBirth)) return res.status(400).json({ error: "LINKUP accounts are restricted to people aged 18 or older." });
-  if (!config.smtpConfigured) return res.status(503).json({ error: "Registration is temporarily unavailable because email verification is not configured." });
+  if (!config.emailConfigured) return res.status(503).json({ error: "Registration is temporarily unavailable because email verification is not configured." });
 
   const email = parsed.data.email.toLowerCase();
   const username = parsed.data.username;
@@ -222,7 +222,7 @@ app.post("/api/auth/resend-verification", authLimiter, asyncRoute(async (req, re
   const parsed = emailSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Enter a valid email address." });
   const generic = { message: "If an eligible unverified account exists, a verification email will be sent." };
-  if (!config.smtpConfigured) return res.json(generic);
+  if (!config.emailConfigured) return res.json(generic);
 
   const email = parsed.data.email.toLowerCase();
   const user = await pool.query("SELECT id, email FROM linkup.users WHERE lower(email) = $1 AND status = 'pending_verification' LIMIT 1", [email]);
@@ -360,7 +360,7 @@ app.post("/api/auth/password-reset/request", authLimiter, asyncRoute(async (req,
   const parsed = emailSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Enter a valid email address." });
   const generic = { message: "If an eligible account exists, password-reset instructions will be sent." };
-  if (!config.smtpConfigured) return res.json(generic);
+  if (!config.emailConfigured) return res.json(generic);
 
   const email = parsed.data.email.toLowerCase();
   const found = await pool.query("SELECT id, email FROM linkup.users WHERE lower(email) = $1 AND status = 'active' LIMIT 1", [email]);
