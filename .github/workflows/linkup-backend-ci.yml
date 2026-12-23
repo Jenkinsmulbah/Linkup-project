@@ -3,11 +3,15 @@ name: LINKUP backend CI
 on:
   push:
     branches:
+      - main
       - phase-2-auth-backend
     paths:
       - "backend/**"
       - "assets/js/auth-client.js"
       - "assets/js/auth-config.js"
+      - "assets/js/workspace-client.js"
+      - "workspace.html"
+      - "assets/css/workspace.css"
       - "login.html"
       - "signup.html"
       - "verify-email.html"
@@ -53,6 +57,7 @@ jobs:
         run: |
           node --check assets/js/auth-client.js
           node --check assets/js/auth-config.js
+          node --check assets/js/workspace-client.js
       - name: Run unit tests
         run: npm test
       - name: Commit generated lockfile
