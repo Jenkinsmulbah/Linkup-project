@@ -208,3 +208,13 @@ p{margin:0 0 16px;color:var(--muted)}
 .auth-status[data-kind="success"]{border-color:#43b99b}
 .auth-status[data-kind="error"],.auth-status[data-kind="warning"]{border-color:#d59b37}
 .auth-status[hidden]{display:none}
+
+/* Live public project cards */
+.live-project-card{display:flex;min-width:0;overflow:hidden}
+.live-project-card .card-body{display:flex;flex-direction:column;align-items:flex-start;width:100%;min-width:0}
+.live-project-card h3{overflow-wrap:anywhere}
+.live-project-card .live-project-summary{font-weight:700;color:var(--ink)}
+.live-project-card .card-foot{width:100%;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}
+.live-project-action{margin-top:20px}
+.live-project-card .skill-list{margin-top:12px}
+@media(max-width:480px){.live-project-card .card-foot{flex-direction:column;align-items:flex-start}}
