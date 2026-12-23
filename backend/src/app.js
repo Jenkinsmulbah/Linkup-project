@@ -152,6 +152,28 @@ function requirePermission(permissionKey) {
 
 app.use("/api/workspace", createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }));
 
+app.get("/api/public/projects", asyncRoute(async (req, res) => {
+  const q = String(req.query.q || "").trim().slice(0, 80);
+  const result = await pool.query(
+    `SELECT p.id, p.title, p.summary, p.description, p.skills_needed, p.created_at,
+       mp.display_name AS owner_name, mp.headline AS owner_headline,
+       mp.city AS owner_city, mp.country AS owner_country
+     FROM linkup.projects p
+     JOIN linkup.users u ON u.id = p.owner_user_id AND u.status = 'active'
+     LEFT JOIN linkup.member_profiles mp ON mp.user_id = p.owner_user_id
+     WHERE p.visibility = 'public' AND p.status = 'open'
+       AND ($1 = '' OR concat_ws(' ', p.title, p.summary, p.description,
+         array_to_string(p.skills_needed, ' '), mp.display_name, mp.headline)
+         ILIKE '%' || $1 || '%')
+     ORDER BY p.created_at DESC
+     LIMIT 60`,
+    [q]
+  );
+  res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=120");
+  res.json({ projects: result.rows });
+}));
+
+
 app.get("/api/health", asyncRoute(async (_req, res) => {
   await pool.query("SELECT 1");
   res.json({ status: "ok", service: "linkup-auth-api", database: "connected" });
