@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developer | LINKUP</title>
+<meta name="description" content="Meet the developer behind LINKUP and explore selected projects in development.">
+<meta name="theme-color" content="#0b1424">
+<link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<style>
+.developer-intro{display:grid;grid-template-columns: minmax(0,1.2fr) minmax(260px,.8fr);gap:44px;align-items:center}
+.developer-panel{padding:30px;border:1px solid var(--line);border-radius:22px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.developer-mark{width:76px;height:76px;border-radius:22px;display:grid;place-items:center;background:var(--blue-soft);color:var(--blue);font:800 1.7rem Manrope,sans-serif;margin-bottom:22px}
+.project-status{display:inline-flex;padding:5px 10px;border-radius:999px;background:var(--blue-soft);color:var(--blue);font-size:.72rem;font-weight:800;letter-spacing:.04em}
+.dev-project{padding:25px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+.dev-project h3{margin:16px 0 10px}
+.dev-project p{font-size:.93rem;min-height:76px}
+.dev-project .project-type{font-size:.76rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.dev-projects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+@media(max-width:760px){.developer-intro{grid-template-columns:1fr}.dev-projects{grid-template-columns:1fr}.dev-project p{min-height:0}}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="container nav-wrap">
+<a class="brand" href="index.html" aria-label="LINKUP home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 4.8v14.4h12" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 7.2h5.6v5.6" stroke="#F6C15A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand-word">LINK<span>UP</span></span></a>
+<nav aria-label="Main navigation"><ul class="nav-links" id="primary-nav"><li><a href="index.html">Home</a></li><li><a href="about.html">About</a></li><li><a href="projects.html">Projects</a></li><li><a href="discovery.html">Discover</a></li><li><a href="communities.html">Communities</a></li><li><a href="how-it-works.html">How it works</a></li><li class="mobile-only"><a href="login.html">Login</a></li><li class="mobile-only"><a href="signup.html">Join LINKUP</a></li></ul></nav>
+<div class="nav-actions"><button class="theme-toggle" type="button" aria-label="Switch color theme" data-theme-toggle>◐</button><a class="nav-login" href="login.html">Log in</a><a class="btn btn-primary btn-small nav-join" href="signup.html">Join LINKUP</a><button class="menu-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="primary-nav" data-menu-toggle>☰</button></div>
+</div>
+</header>
+<main id="main">
+<section class="page-hero"><div class="container"><div class="breadcrumb">LINKUP / Developer</div><span class="eyebrow">The person behind the platform</span><h1>Built with curiosity. Driven by purpose.</h1><p>Get to know the developer behind LINKUP and explore other projects being designed, built or developed.</p></div></section>
+<section class="section"><div class="container developer-intro">
+<div class="editorial"><span class="eyebrow">Developer profile</span><h2>Jenkins B. Mulbah</h2><p class="lead">IT student, aspiring systems administrator and independent software builder.</p><p>I am interested in building useful technology, understanding how systems work, and solving practical problems through software. My work spans web applications, digital platforms, developer tools and early-stage technology concepts.</p><p>LINKUP is being developed around a simple idea: people with shared interests, complementary skills and meaningful goals should be able to find one another and build together.</p><a class="text-link" href="https://github.com/Jenkinsmulbah" target="_blank" rel="noopener noreferrer">View GitHub profile ↗</a></div>
+<aside class="developer-panel"><div class="developer-mark" aria-hidden="true">JM</div><h3>Independent development</h3><p>Product direction, interface development, backend engineering and ongoing technical learning.</p><p><strong>Focus areas</strong><br>Web development · Systems administration · Linux · Networking · Software engineering</p><span class="project-status">Building in progress</span></aside>
+</div></section>
+<section class="section muted-section"><div class="container"><div class="section-head"><div><span class="eyebrow">Work in progress</span><h2>Other projects on the roadmap.</h2></div><p>These are selected independent projects at different stages. Their scope and timelines may change as research, testing and development continue.</p></div>
+<div class="dev-projects">
+<article class="dev-project"><span class="project-type">Small-business technology</span><h3>NEXORA</h3><p>A platform concept focused on helping small businesses establish and manage a professional digital identity, with an internal design team workflow.</p><span class="project-status">In development</span></article>
+<article class="dev-project"><span class="project-type">Digital learning</span><h3>BrightPath</h3><p>A digital learning platform concept intended to make structured educational content and learning resources easier to access.</p><span class="project-status">In development</span></article>
+<article class="dev-project"><span class="project-type">Personal assistant / automation</span><h3>AURIX</h3><p>A command-line assistant concept built around a controlled workflow for understanding requests, planning, inspecting, getting permission, executing and verifying actions.</p><span class="project-status">Prototype planning</span></article>
+<article class="dev-project"><span class="project-type">Programming language design</span><h3>JLang</h3><p>An early programming-language design exploring static typing, type inference and a practical development experience across different levels of software development.</p><span class="project-status">Concept development</span></article>
+</div></div></section>
+<section class="section-tight"><div class="container"><div class="callout"><div><span class="eyebrow" style="color:#91b3ff">Meet. Connect. Build.</span><h2>That is the idea behind LINKUP.</h2><p>Discover the platform and follow its development as new capabilities are introduced.</p></div><a class="btn btn-primary" href="about.html">About LINKUP ↗</a></div></div></section>
+</main>
+<footer class="site-footer"><div class="container"><div class="footer-grid">
+<div class="footer-brand"><a class="brand" href="index.html" aria-label="LINKUP home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 4.8v14.4h12" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 7.2h5.6v5.6" stroke="#F6C15A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand-word">LINK<span>UP</span></span></a><p>A place to discover people, projects and shared ambitions — then build something meaningful together.</p><span class="sample-label" style="color:#8e9db2">Meet. Connect. Build.</span></div>
+<div class="footer-col"><h4>Explore</h4><a href="projects.html">Projects</a><a href="discovery.html">Discover people</a><a href="communities.html">Communities</a><a href="how-it-works.html">How it works</a></div>
+<div class="footer-col"><h4>LINKUP</h4><a href="about.html">About us</a><a href="login.html">Log in</a><a href="signup.html">Create account</a></div>
+<div class="footer-col"><h4>Information</h4><a href="privacy-policy.html">Privacy Policy</a><a href="terms-and-conditions.html">Terms and Conditions</a><a href="developer.html" aria-current="page">Developer</a></div>
+</div><div class="footer-bottom"><span>© <span data-year></span> LINKUP. Meet. Connect. Build.</span><span>Building a global space for purposeful collaboration.</span></div></div></footer>
+<script src="assets/js/site.js"></script>
+</body></html>
