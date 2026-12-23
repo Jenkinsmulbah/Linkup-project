@@ -32,58 +32,63 @@
  const hp=$("[data-home-projects]"); if(hp) hp.innerHTML=data.projects.filter(p=>p.featured).slice(0,3).map(projectCard).join("");
  const hpeople=$("[data-home-people]"); if(hpeople) hpeople.innerHTML=data.people.slice(0,3).map(personCard).join("");
  const hc=$("[data-home-communities]"); if(hc) hc.innerHTML=data.communities.map(communityCard).join("");
- // Live public project listings from the LINKUP API
+ // Public project data is shared by the homepage preview and full project explorer.
+ let publicProjectsPromise;
+ const fetchPublicProjects=()=>{
+  if(!apiBaseUrl)return Promise.reject(new Error("The public project service is not configured."));
+  if(!publicProjectsPromise)publicProjectsPromise=fetch(apiBaseUrl+"/api/public/projects",{headers:{Accept:"application/json"},credentials:"omit"})
+   .then(async response=>{const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error(payload.error||"Could not load public projects.");return Array.isArray(payload.projects)?payload.projects:[];})
+   .catch(error=>{publicProjectsPromise=null;throw error;});
+  return publicProjectsPromise;
+ };
+ const publicProjectCard=p=>{
+  const skills=Array.isArray(p.skills_needed)?p.skills_needed:[];
+  const location=[p.owner_city,p.owner_country].filter(Boolean).join(", ");
+  const owner=[p.owner_name||"LINKUP member",p.owner_headline].filter(Boolean).join(" · ");
+  return `<article class="project-card live-project-card"><div class="card-body">
+   <div class="card-meta"><span class="sample-label">Open collaboration project</span><span class="inline-note">Public</span></div>
+   <h3>${esc(p.title)}</h3><p class="live-project-summary">${esc(p.summary||"")}</p>
+   <p>${esc(p.description||"The project owner has not added a detailed description yet.")}</p>
+   <div class="skill-list">${skills.map(skill=>`<span class="skill">${esc(skill)}</span>`).join("")}</div>
+   <div class="card-foot"><span>${esc(owner)}${location?" · "+esc(location):""}</span><span>${esc(new Date(p.created_at).toLocaleDateString())}</span></div>
+   <a class="btn btn-primary btn-small live-project-action" href="login.html">Sign in to connect</a>
+  </div></article>`;
+ };
+ // Homepage project preview.
+ const homeProjectGrid=$("[data-home-projects]");
+ if(homeProjectGrid){
+  const homeEmpty=$("[data-home-project-empty]");
+  fetchPublicProjects().then(rows=>{
+   homeProjectGrid.innerHTML=rows.slice(0,3).map(publicProjectCard).join("");
+   if(homeEmpty)homeEmpty.hidden=rows.length>0;
+   if(!rows.length&&homeEmpty){homeEmpty.querySelector("h3").textContent="No public projects are open yet";homeEmpty.querySelector("p").textContent="Projects appear here when members publish them for collaboration.";}
+  }).catch(()=>{
+   if(homeEmpty){homeEmpty.hidden=false;homeEmpty.querySelector("h3").textContent="Projects are temporarily unavailable";homeEmpty.querySelector("p").textContent="Please try again shortly or visit the project explorer.";}
+  });
+ }
+ // Full public project explorer.
  const pg=$("[data-project-grid]");
  if(pg){
   const search=$("[data-project-search]"),sort=$("[data-project-sort]"),count=$("[data-project-count]"),empty=$("[data-project-empty]");
   let publicProjects=[];
-  const card=p=>{
-   const skills=Array.isArray(p.skills_needed)?p.skills_needed:[];
-   const location=[p.owner_city,p.owner_country].filter(Boolean).join(", ");
-   const owner=[p.owner_name||"LINKUP member",p.owner_headline].filter(Boolean).join(" · ");
-   return `<article class="project-card live-project-card">
-    <div class="card-body">
-     <div class="card-meta"><span class="sample-label">Open collaboration project</span><span class="inline-note">Public</span></div>
-     <h3>${esc(p.title)}</h3>
-     <p class="live-project-summary">${esc(p.summary||"")}</p>
-     <p>${esc(p.description||"The project owner has not added a detailed description yet.")}</p>
-     <div class="skill-list">${skills.map(skill=>`<span class="skill">${esc(skill)}</span>`).join("")}</div>
-     <div class="card-foot"><span>${esc(owner)}${location?" · "+esc(location):""}</span><span>${esc(new Date(p.created_at).toLocaleDateString())}</span></div>
-     <a class="btn btn-primary btn-small live-project-action" href="login.html">Sign in to connect</a>
-    </div>
-   </article>`;
-  };
   const render=()=>{
    const q=(search.value||"").toLowerCase().trim();
    let rows=publicProjects.filter(p=>!q||[p.title,p.summary,p.description,p.owner_name,p.owner_headline,...(p.skills_needed||[])].join(" ").toLowerCase().includes(q));
    if(sort.value==="title")rows.sort((a,b)=>a.title.localeCompare(b.title));
    else rows.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
-   pg.innerHTML=rows.map(card).join("");
+   pg.innerHTML=rows.map(publicProjectCard).join("");
    count.textContent=`${rows.length} ${rows.length===1?"public project":"public projects"} open for collaboration`;
    empty.style.display=rows.length?"none":"block";
    if(!rows.length){empty.querySelector("h3").textContent=publicProjects.length?"No matching projects":"No public projects are open for collaboration yet";empty.querySelector("p").textContent=publicProjects.length?"Try another search term.":"Projects will appear here when members publish them with public visibility and open collaboration status.";}
   };
-  const load=async()=>{
-   pg.innerHTML='<div class="empty-state" style="display:block">Loading public projects…</div>';
-   empty.style.display="none";
-   if(!apiBaseUrl){pg.innerHTML="";empty.style.display="block";empty.querySelector("h3").textContent="Project listings are temporarily unavailable";empty.querySelector("p").textContent="The public project service has not been configured.";return;}
-   try{
-    const response=await fetch(apiBaseUrl+"/api/public/projects",{headers:{Accept:"application/json"},credentials:"omit"});
-    const payload=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(payload.error||"Could not load public projects.");
-    publicProjects=Array.isArray(payload.projects)?payload.projects:[];
-    render();
-   }catch(error){
-    pg.innerHTML="";
-    empty.style.display="block";
-    empty.querySelector("h3").textContent="We couldn't load projects";
-    empty.querySelector("p").textContent="Check your connection and try again. "+error.message;
-   }
-  };
   search.addEventListener("input",render);
   sort.addEventListener("change",render);
   $("[data-clear-project-filters]")?.addEventListener("click",()=>{search.value="";sort.value="newest";render();});
-  load();
+  pg.innerHTML='<div class="empty-state" style="display:block">Loading public projects…</div>';
+  empty.style.display="none";
+  fetchPublicProjects().then(rows=>{publicProjects=rows;render();}).catch(error=>{
+   pg.innerHTML="";empty.style.display="block";empty.querySelector("h3").textContent="We couldn't load projects";empty.querySelector("p").textContent="Check your connection and try again. "+error.message;
+  });
  }
  // People listing filters
  const peopleGrid=$("[data-people-grid]");
