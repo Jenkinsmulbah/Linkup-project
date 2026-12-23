@@ -12,6 +12,7 @@ const {
   setSessionCookie, clearSessionCookie, clearCsrfCookie
 } = require("./security");
 const { sendVerificationEmail, sendPasswordResetEmail } = require("./mailer");
+const { createWorkspaceRouter } = require("./workspace");
 
 const app = express();
 app.disable("x-powered-by");
@@ -148,6 +149,8 @@ function requirePermission(permissionKey) {
     next();
   });
 }
+
+app.use("/api/workspace", createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }));
 
 app.get("/api/health", asyncRoute(async (_req, res) => {
   await pool.query("SELECT 1");
