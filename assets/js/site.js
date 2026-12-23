@@ -1,7 +1,8 @@
 (() => {
  const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
  const data=window.LINKUP_DATA||{projects:[],people:[],communities:[]};
- const authBaseUrl=""; // Authentication pages remain on the main website.\n const apiBaseUrl=window.LINKUP_API_BASE_URL||"";
+ const authBaseUrl=""; // Authentication pages remain on the main website.
+ const apiBaseUrl=window.LINKUP_API_BASE_URL||"";
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const projectCard=p=>`<article class="project-card"><a href="project.html?id=${encodeURIComponent(p.id)}" aria-label="View ${esc(p.title)}"><div class="card-image"><img src="${esc(p.image)}" alt="" loading="lazy"><span class="pill">${esc(p.category)}</span></div><div class="card-body"><div class="card-meta"><span class="sample-label">${p.featured?"Featured example":"Project example"}</span><span class="inline-note">${esc(p.status)}</span></div><h3>${esc(p.title)}</h3><p>${esc(p.description)}</p><div class="skill-list">${p.skills.slice(0,3).map(s=>`<span class="skill">${esc(s)}</span>`).join("")}</div><div class="card-foot"><span>${esc(p.team)}</span><strong class="text-link">View project →</strong></div></div></a></article>`;
  const personCard=p=>`<article class="person-card"><div class="person-top"><img class="avatar" src="${esc(p.image)}" alt="" loading="lazy"><div><h3>${esc(p.name)}</h3><div class="role">${esc(p.role)}</div></div></div><p>${esc(p.bio)}</p><div class="skill-list">${p.skills.map(s=>`<span class="skill">${esc(s)}</span>`).join("")}</div><div class="card-foot"><span>${esc(p.area)}</span><span>Goal-led profile</span></div></article>`;
