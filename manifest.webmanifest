@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "LINKUP — Meet. Connect. Build.",
+  "short_name": "LINKUP",
+  "description": "Discover people, connect around shared goals, and build meaningful projects together.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1424",
+  "theme_color": "#0b1424",
+  "icons": [
+    {
+      "src": "./assets/images/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
