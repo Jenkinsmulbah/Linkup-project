@@ -208,7 +208,8 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
        FROM linkup.users u
        LEFT JOIN linkup.member_profiles mp ON mp.user_id = u.id
        WHERE u.id = $1 AND u.status = 'active'
-         AND COALESCE(mp.discoverable, true) = true`,
+         AND COALESCE(mp.discoverable, true) = true
+         AND COALESCE(mp.open_to_collaborate, true) = true`,
       [parsed.data.userId]
     );
     if (!target.rowCount) return res.status(404).json({ error: "That member could not be found." });
