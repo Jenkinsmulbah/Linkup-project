@@ -14,6 +14,16 @@
  // Mobile navigation
  const menu=$("[data-menu-toggle]"),nav=$("#primary-nav");
  if(menu&&nav) menu.addEventListener("click",()=>{const open=nav.classList.toggle("open");menu.setAttribute("aria-expanded",String(open));menu.setAttribute("aria-label",open?"Close navigation menu":"Open navigation menu");menu.textContent=open?"✕":"☰";});
+ // Installable web app shell. API traffic is never cached by the service worker.
+ if(!document.querySelector('link[rel="manifest"]')){
+  const manifest=document.createElement("link");
+  manifest.rel="manifest";
+  manifest.href="manifest.webmanifest";
+  document.head.appendChild(manifest);
+ }
+ if("serviceWorker" in navigator && location.protocol==="https:"){
+  window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}),{once:true});
+ }
  // Footer year
  $$("[data-year]").forEach(n=>n.textContent=new Date().getFullYear());
  // Auth handoff only when explicitly configured
