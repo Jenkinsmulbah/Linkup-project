@@ -86,10 +86,10 @@ test("members who disable discovery or collaboration cannot receive direct conne
     result.queries[1].sql,
     "ROLLBACK"
   ]);
-  assert.match(result.queries[1].sql, /LEFT JOIN linkup\\.member_profiles mp ON mp\\.user_id = u\\.id/);
-  assert.match(result.queries[1].sql, /COALESCE\\(mp\\.discoverable, true\\) = true/);
-  assert.match(result.queries[1].sql, /COALESCE\\(mp\\.open_to_collaborate, true\\) = true/);
-  assert.match(result.queries[1].sql, /FOR UPDATE OF u/);
+  assert.ok(result.queries[1].sql.includes("LEFT JOIN linkup.member_profiles mp ON mp.user_id = u.id"));
+  assert.ok(result.queries[1].sql.includes("COALESCE(mp.discoverable, true) = true"));
+  assert.ok(result.queries[1].sql.includes("COALESCE(mp.open_to_collaborate, true) = true"));
+  assert.ok(result.queries[1].sql.includes("FOR UPDATE OF u"));
   assert.equal(result.released, true);
 });
 
