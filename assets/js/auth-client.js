@@ -53,7 +53,7 @@
         let result;
         if (action === "register") {
           result = await request("/api/auth/register", { method: "POST", body: {
-            email: payload.email, username: payload.username, password: payload.password, dateOfBirth: payload.dateOfBirth
+            email: payload.email, username: payload.username, password: payload.password, dateOfBirth: payload.dateOfBirth, ageConfirmed: payload.ageConfirmed === "true"
           }});
         } else if (action === "login") {
           result = await request("/api/auth/login", { method: "POST", body: { identifier: payload.identifier, password: payload.password }});
