@@ -47,6 +47,7 @@ test("members who disable profile discovery cannot receive direct connection req
     assert.equal(queries.length, 1);
     assert.match(queries[0].sql, /LEFT JOIN linkup\.member_profiles mp ON mp\.user_id = u\.id/);
     assert.match(queries[0].sql, /COALESCE\(mp\.discoverable, true\) = true/);
+    assert.match(queries[0].sql, /COALESCE\(mp\.open_to_collaborate, true\) = true/);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
