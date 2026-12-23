@@ -57,8 +57,7 @@
           }});
         } else if (action === "login") {
           result = await request("/api/auth/login", { method: "POST", body: { identifier: payload.identifier, password: payload.password }});
-          message("Login successful. Your account session is active, but the member workspace has not yet been built.", "success");
-          form.reset();
+          window.location.replace("workspace.html");
           return;
         } else if (action === "resend-verification") {
           result = await request("/api/auth/resend-verification", { method: "POST", body: { email: payload.email }});
