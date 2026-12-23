@@ -53,7 +53,7 @@
   function switchView(name) {
     $$("[data-workspace-view]").forEach(section => { section.hidden = section.dataset.workspaceView !== name; });
     $$(".workspace-nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
-    const loaders = { profile: loadProfile, discover: loadDiscover, projects: loadProjects, connections: loadConnections, notifications: loadNotifications };
+    const loaders = { profile: loadProfile, discover: loadDiscover, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
     if (loaders[name]) loaders[name]();
   }
 
@@ -87,6 +87,11 @@
     $("#notification-count").hidden = count === 0;
     profileProgress(profile);
     loadRecentNotifications();
+  }
+
+  function loadSettings() {
+    $("#account-username").textContent = currentUser.username || "—";
+    $("#account-email").textContent = currentUser.email || "—";
   }
 
   async function loadProfile() {
@@ -257,6 +262,27 @@
         await refreshOverview();
       }
     } catch (error) { alertMessage(error.message, "error"); }
+  });
+
+  $("#password-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const currentPassword = form.elements.currentPassword.value;
+    const newPassword = form.elements.newPassword.value;
+    if (newPassword !== form.elements.confirmPassword.value) {
+      alertMessage("The new password and confirmation do not match.", "error");
+      return;
+    }
+    button.disabled = true;
+    try {
+      await request("/api/auth/password/change", { method: "POST", body: { currentPassword, newPassword } });
+      alertMessage("Password updated. Sign in again with your new password.", "success");
+      window.setTimeout(() => window.location.replace("login.html"), 1200);
+    } catch (error) {
+      alertMessage(error.message, "error");
+      button.disabled = false;
+    }
   });
 
   $("#logout-button").addEventListener("click", async () => {
