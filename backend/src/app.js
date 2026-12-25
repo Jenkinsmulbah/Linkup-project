@@ -168,6 +168,30 @@ app.get("/api/public/projects", asyncRoute(async (req, res) => {
 }));
 
 
+
+app.get("/api/public/people", asyncRoute(async (req, res) => {
+  const q = String(req.query.q || "").trim().slice(0, 80);
+  const openOnly = String(req.query.open || "") === "true";
+  const result = await pool.query(
+    "SELECT mp.user_id, mp.display_name, mp.headline, mp.bio, mp.city, mp.country, mp.skills, mp.interests, mp.goals, mp.open_to_collaborate, mp.updated_at, u.username FROM linkup.member_profiles mp JOIN linkup.users u ON u.id = mp.user_id WHERE mp.discoverable = true AND u.status = 'active' AND ($1 = false OR mp.open_to_collaborate = true) AND ($2 = '' OR concat_ws(' ', mp.display_name, mp.headline, mp.bio, mp.city, mp.country, u.username, array_to_string(mp.skills, ' '), array_to_string(mp.interests, ' '), array_to_string(mp.goals, ' ')) ILIKE '%' || $2 || '%') ORDER BY mp.open_to_collaborate DESC, mp.updated_at DESC LIMIT 60",
+    [openOnly, q]
+  );
+  res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+  res.json({ people: result.rows });
+}));
+
+app.get("/api/public/people/:id", asyncRoute(async (req, res) => {
+  const id = String(req.params.id || "");
+  if (id.length !== 36 || !/^[0-9a-f-]+$/i.test(id)) return res.status(404).json({ error: "This member profile is not available." });
+  const result = await pool.query(
+    "SELECT mp.user_id, mp.display_name, mp.headline, mp.bio, mp.city, mp.country, mp.skills, mp.interests, mp.goals, mp.open_to_collaborate, mp.updated_at, u.username, u.created_at AS member_since FROM linkup.member_profiles mp JOIN linkup.users u ON u.id = mp.user_id WHERE mp.user_id = $1 AND mp.discoverable = true AND u.status = 'active' LIMIT 1",
+    [id]
+  );
+  if (!result.rowCount) return res.status(404).json({ error: "This member profile is not available." });
+  res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+  res.json({ profile: result.rows[0] });
+}));
+
 app.get("/api/health", asyncRoute(async (_req, res) => {
   await pool.query("SELECT 1");
   res.json({ status: "ok", service: "linkup-auth-api", database: "connected" });
