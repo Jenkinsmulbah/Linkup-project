@@ -91,35 +91,57 @@
    pg.innerHTML="";empty.style.display="block";empty.querySelector("h3").textContent="We couldn't load projects";empty.querySelector("p").textContent="Check your connection and try again. "+error.message;
   });
  }
- // Live public member discovery.
+ // Live public member discovery. Search and collaboration filters are applied by the API.
  const peopleGrid=$("[data-people-grid]");
  if(peopleGrid){
   const search=$("[data-people-search]"),cat=$("[data-people-category]"),count=$("[data-people-count]"),empty=$("[data-people-empty]");
-  let publicPeople=[];
-  const memberCard=p=>{
-   const location=[p.city,p.country].filter(Boolean).join(", ");
-   const tags=[...(p.skills||[]),...(p.interests||[])].slice(0,7);
-   const initial=esc(window.LINKUP_AVATAR.initials(p.display_name,p.username));
-   return '<article class="person-card"><div class="person-top"><div class="avatar avatar-initials" aria-hidden="true">'+initial+'</div><div><h3>'+esc(p.display_name||p.username)+'</h3><div class="role">@'+esc(p.username)+(location?' · '+esc(location):'')+'</div></div></div><p>'+esc(p.headline||"LINKUP member")+'</p><p>'+esc(p.bio||"This member has not added an introduction yet.")+'</p><div class="skill-list">'+tags.map(t=>'<span class="skill">'+esc(t)+'</span>').join("")+'</div><div class="card-foot"><span>'+(p.open_to_collaborate?"Open to collaboration":"Not currently open to collaboration")+'</span><a class="text-link" href="profile.html?id='+encodeURIComponent(p.user_id)+'">View profile →</a></div></article>';
-  };
-  const render=()=>{
-   const q=(search.value||"").toLowerCase().trim(),openOnly=cat.value==="open";
-   const rows=publicPeople.filter(p=>(!openOnly||p.open_to_collaborate)&&(!q||[p.display_name,p.username,p.headline,p.bio,p.city,p.country,...(p.skills||[]),...(p.interests||[]),...(p.goals||[])].join(" ").toLowerCase().includes(q)));
+  const clear=$("[data-clear-people-filters]");
+  let requestController=null, debounceTimer=null, requestNumber=0;
+  const render=(rows)=>{
    peopleGrid.innerHTML=rows.map(memberCard).join("");
-   count.textContent=rows.length+" "+(rows.length===1?"member profile":"member profiles")+" available";
+   count.textContent=rows.length+" "+(rows.length===1?"member profile":"member profiles")+" found";
    empty.style.display=rows.length?"none":"block";
-   if(!rows.length){empty.querySelector("h3").textContent=publicPeople.length?"No matching member profiles":"No public member profiles are available yet";empty.querySelector("p").textContent=publicPeople.length?"Try another search or clear the collaboration filter.":"Profiles appear here when active members save a profile and enable discoverability.";}
+   if(!rows.length){
+    empty.querySelector("h3").textContent="No matching member profiles";
+    empty.querySelector("p").textContent="Try a different name, skill or interest, or clear the filters.";
+   }
   };
-  const load=()=>{
-   if(!apiBaseUrl){empty.style.display="block";empty.querySelector("h3").textContent="Member discovery is unavailable";empty.querySelector("p").textContent="The public API address is not configured.";return;}
-   peopleGrid.innerHTML='<div class="empty-state">Loading public member profiles…</div>';
-   fetch(apiBaseUrl+"/api/public/people",{headers:{Accept:"application/json"},credentials:"omit"})
-    .then(async response=>{const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error(payload.error||"Could not load member profiles.");return Array.isArray(payload.people)?payload.people:[];})
-    .then(rows=>{publicPeople=rows;render();})
-    .catch(error=>{peopleGrid.innerHTML="";empty.style.display="block";empty.querySelector("h3").textContent="We couldn't load member profiles";empty.querySelector("p").textContent="Check your connection and try again. "+error.message;});
+  const load=async()=>{
+   const current=++requestNumber;
+   if(requestController)requestController.abort();
+   requestController=new AbortController();
+   const params=new URLSearchParams();
+   const q=(search.value||"").trim();
+   if(q)params.set("q",q);
+   if(cat.value==="open")params.set("open","true");
+   const query=params.toString();
+   peopleGrid.innerHTML='<div class="empty-state" style="display:block">Searching member profiles…</div>';
+   empty.style.display="none";
+   try{
+    if(!apiBaseUrl)throw new Error("The public member service is not configured.");
+    const response=await fetch(apiBaseUrl+"/api/public/people"+(query?"?"+query:""),{
+     headers:{Accept:"application/json"},credentials:"omit",signal:requestController.signal
+    });
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(payload.error||"Could not load member profiles.");
+    if(current!==requestNumber)return;
+    const rows=Array.isArray(payload.people)?payload.people:[];
+    render(rows);
+   }catch(error){
+    if(error.name==="AbortError"||current!==requestNumber)return;
+    peopleGrid.innerHTML="";
+    empty.style.display="block";
+    empty.querySelector("h3").textContent="We couldn't load member profiles";
+    empty.querySelector("p").textContent="Check your connection and try again. "+error.message;
+   }
   };
-  search.addEventListener("input",render);cat.addEventListener("change",render);
-  $("[data-clear-people-filters]")?.addEventListener("click",()=>{search.value="";cat.value="";render();});
+  const scheduleLoad=()=>{
+   clearTimeout(debounceTimer);
+   debounceTimer=setTimeout(load,250);
+  };
+  search.addEventListener("input",scheduleLoad);
+  cat.addEventListener("change",load);
+  if(clear)clear.addEventListener("click",()=>{search.value="";cat.value="";load();});
   load();
  }
  const cg=$("[data-community-grid]");if(cg)cg.innerHTML=data.communities.map(communityCard).join("");
