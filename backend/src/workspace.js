@@ -307,6 +307,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const result = await pool.query(
       `SELECT c.id, c.owner_user_id, c.name, c.description, c.category, c.visibility, c.private_visibility, c.rules, c.created_at,
         COALESCE(cm.membership_status, '') AS membership_status,
+        COALESCE(cm.role, '') AS member_role,
         (SELECT count(*)::int FROM linkup.community_members active_members
          WHERE active_members.community_id = c.id AND active_members.membership_status = 'active') AS member_count
        FROM linkup.communities c
