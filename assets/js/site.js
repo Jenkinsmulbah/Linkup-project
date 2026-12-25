@@ -123,7 +123,38 @@
   load();
  }
  const cg=$("[data-community-grid]");if(cg)cg.innerHTML=data.communities.map(communityCard).join("");
- // Project detail
+ // Live public project preview. Only public fields from the public API are rendered here.
  const title=$("[data-detail-title]");
- if(title){const id=new URLSearchParams(location.search).get("id");const p=data.projects.find(x=>x.id===id);if(p){title.textContent=p.title;$("[data-detail-intro]").textContent=p.intro;$("[data-detail-image]").src=p.image;$("[data-detail-image]").alt=`Project image for ${p.title}`;$("[data-detail-category]").textContent=p.category;$("[data-detail-status]").textContent=p.status;$("[data-detail-description]").textContent=p.description;$("[data-detail-purpose]").textContent=p.purpose;$("[data-detail-team]").textContent=p.team;$("[data-detail-skills]").innerHTML=p.skills.map(s=>`<span class="skill">${esc(s)}</span>`).join("");document.title=`${p.title} | LINKUP`;}}
+ if(title){
+  const id=new URLSearchParams(location.search).get("id");
+  const state=$("[data-detail-state]");
+  const detail=$("[data-live-project-detail]");
+  const showState=(heading,message)=>{
+   if(detail)detail.style.display="none";
+   if(state){state.style.display="block";state.innerHTML="<h3>"+esc(heading)+"</h3><p>"+esc(message)+"</p><a class='text-link' href='projects.html'>Return to projects</a>";}
+   title.textContent=heading;
+  };
+  if(!id)showState("Project not found","This project link is incomplete. Return to the project explorer and choose a project.");
+  else if(!apiBaseUrl)showState("Project preview unavailable","The project service is not configured. Please try again later.");
+  else{
+   title.textContent="Loading project…";
+   fetchPublicProjects().then(rows=>{
+    const p=rows.find(row=>String(row.id)===id);
+    if(!p){showState("Project not available","This project may have been closed, made private or removed by its owner.");return;}
+    title.textContent=p.title||"Project preview";
+    $("[data-detail-intro]").textContent=p.summary||"Explore this project's goals and the skills its owner is looking for.";
+    $("[data-detail-description]").textContent=p.description||"The project owner has not added a detailed description yet.";
+    $("[data-detail-summary]").textContent=p.summary||"No summary has been provided.";
+    $("[data-detail-skills]").innerHTML=(Array.isArray(p.skills_needed)?p.skills_needed:[]).map(skill=>"<span class='skill'>"+esc(skill)+"</span>").join("")||"<span class='inline-note'>No specific skills listed.</span>";
+    $("[data-detail-owner]").textContent="Project owner: "+(p.owner_name||"LINKUP member")+(p.owner_headline?" · "+p.owner_headline:"");
+    $("[data-detail-date]").textContent=p.created_at?"Published "+new Date(p.created_at).toLocaleDateString():"";
+    $("[data-detail-status]").textContent="Open for collaboration";
+    document.title=(p.title||"Project preview")+" | LINKUP";
+    const action=$("[data-detail-action]");
+    if(action)action.href="login.html";
+    if(state)state.style.display="none";
+    if(detail)detail.style.display="grid";
+   }).catch(()=>showState("Project preview unavailable","We couldn't load this project. Check your connection and try again."));
+  }
+ }
 })();
