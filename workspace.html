@@ -34,6 +34,7 @@
       <button class="workspace-nav" type="button" data-view="discover"><span>⌕</span> Discover people</button>
       <button class="workspace-nav" type="button" data-view="discover-projects"><span>▤</span> Discover projects</button>
       <button class="workspace-nav" type="button" data-view="projects"><span>▦</span> My projects</button>
+      <button class="workspace-nav" type="button" data-view="communities"><span>◎</span> Communities</button>
       <button class="workspace-nav" type="button" data-view="connections"><span>↗</span> Connections</button>
       <button class="workspace-nav" type="button" data-view="notifications"><span>◌</span> Notifications <span class="nav-count" id="notification-count" hidden>0</span></button>
       <button class="workspace-nav" type="button" data-view="settings"><span>⚙</span> Account settings</button>
@@ -121,6 +122,23 @@
         </form>
         <div class="section-subhead"><h2>Your projects</h2><span id="project-count" class="field-hint">0 projects</span></div>
         <div id="my-projects" class="project-list"><div class="empty-state">Your projects will appear here.</div></div>
+      </section>
+
+      <section data-workspace-view="communities" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">SHARED INTERESTS</span><h1>Communities.</h1><p>Join a community around a field, interest or ambition—or create a space for people to learn and work together.</p></div></div>
+        <form id="community-form" class="workspace-panel workspace-form">
+          <h2>Create a community</h2>
+          <div class="form-grid">
+            <label>Community name<input name="name" maxlength="80" minlength="2" required placeholder="e.g. Linux and Systems Administration"></label>
+            <label>Category<input name="category" maxlength="50" minlength="2" required placeholder="e.g. Technology"></label>
+            <label class="full-field">Description<textarea name="description" maxlength="600" rows="3" placeholder="What brings members together, and what can they do here?"></textarea></label>
+            <label>Privacy<select name="visibility"><option value="public">Public — anyone can discover and join</option><option value="private">Private — members need owner approval</option></select></label>
+          </div>
+          <div class="form-footer"><span class="field-hint">You become the owner and first member.</span><button class="btn btn-primary" type="submit">Create community</button></div>
+        </form>
+        <div class="section-subhead"><h2>Discover and manage communities</h2><span class="field-hint">Public communities and your private memberships</span></div>
+        <form id="workspace-community-search" class="search-bar"><input name="q" maxlength="80" placeholder="Search communities, topics or fields"><button class="btn btn-primary" type="submit">Search</button></form>
+        <div id="workspace-community-results" class="member-grid"><div class="empty-state">Loading communities…</div></div>
       </section>
 
       <section data-workspace-view="connections" hidden>
