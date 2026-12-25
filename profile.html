@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Member profile | LINKUP</title><meta name="description" content="View a LINKUP member profile."><meta name="theme-color" content="#0b1424"><link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/css/site.css">
+<style>
+.profile-shell{max-width:900px;margin:0 auto}.profile-hero-card{background:var(--surface,#111d30);border:1px solid var(--border,#26364c);border-radius:20px;padding:clamp(22px,5vw,42px);margin-top:28px}.profile-avatar{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;background:#263b59;color:#fff;font-size:30px;font-weight:700;margin-bottom:18px}.profile-name{margin:0 0 6px}.profile-handle,.profile-location{color:var(--muted,#9aabc1)}.profile-section{margin-top:26px}.profile-section h2{font-size:1.05rem;margin-bottom:10px}.profile-tags{display:flex;flex-wrap:wrap;gap:8px}.profile-tags span{padding:7px 11px;border-radius:999px;background:rgba(120,150,190,.14);font-size:.9rem}.profile-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}.profile-error{padding:20px;border:1px solid var(--border,#26364c);border-radius:14px}
+</style></head><body>
+<header class="site-header"><div class="container nav-wrap"><a class="brand" href="index.html" aria-label="LINKUP home"><span class="brand-mark" aria-hidden="true">L</span><span class="brand-word">LINK<span>UP</span></span></a><nav><ul class="nav-links" id="primary-nav"><li><a href="index.html">Home</a></li><li><a href="discovery.html">Discover</a></li><li><a href="projects.html">Projects</a></li></ul></nav><div class="nav-actions"><a class="nav-login" href="login.html">Log in</a><a class="btn btn-primary btn-small" href="signup.html">Join LINKUP</a></div></div></header>
+<main id="main"><section class="page-hero"><div class="container"><div class="breadcrumb"><a href="discovery.html">LINKUP / Discover</a> / Member profile</div><span class="eyebrow">MEMBER PROFILE</span><h1 id="page-heading">Member profile</h1><p>Get to know a member and explore whether your interests and goals align.</p></div></section>
+<section class="section"><div class="container profile-shell"><div id="profile-content" class="profile-hero-card"><p>Loading member profile…</p></div></div></section></main>
+<footer class="site-footer"><div class="container footer-bottom"><span>© <span data-year></span> LINKUP. Meet. Connect. Build.</span><a href="discovery.html">Discover members</a></div></footer>
+<script src="assets/js/auth-config.js"></script><script>
+(()=>{"use strict";
+const API=String(window.LINKUP_API_BASE_URL||"").replace(/\/$/,"");
+const root=document.getElementById("profile-content");
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+document.querySelector("[data-year]").textContent=new Date().getFullYear();
+const id=new URLSearchParams(location.search).get("id");
+const tags=items=>Array.isArray(items)&&items.length?'<div class="profile-tags">'+items.map(x=>'<span>'+esc(x)+'</span>').join("")+'</div>':'<p class="profile-handle">Not added yet.</p>';
+if(!API||!id){root.innerHTML='<div class="profile-error"><h2>Profile unavailable</h2><p>This profile link is incomplete or the profile service is not configured.</p><a href="discovery.html">Return to Discover</a></div>';return;}
+fetch(API+"/api/public/people/"+encodeURIComponent(id),{headers:{Accept:"application/json"},credentials:"omit"})
+.then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"This member profile is not available.");return d.profile;})
+.then(p=>{
+const location=[p.city,p.country].filter(Boolean).join(", ");
+document.title=(p.display_name||p.username)+" | LINKUP";
+document.getElementById("page-heading").textContent=p.display_name||"LINKUP member";
+root.innerHTML='<div class="profile-avatar" aria-hidden="true">'+esc((p.display_name||p.username||"L").trim().charAt(0).toUpperCase())+'</div><h1 class="profile-name">'+esc(p.display_name||p.username)+'</h1><div class="profile-handle">@'+esc(p.username)+'</div>'+(p.headline?'<p>'+esc(p.headline)+'</p>':'')+(location?'<div class="profile-location">'+esc(location)+'</div>':'')+'<div class="profile-section"><h2>About</h2><p>'+esc(p.bio||"This member has not added an introduction yet.")+'</p></div><div class="profile-section"><h2>Skills</h2>'+tags(p.skills)+'</div><div class="profile-section"><h2>Interests</h2>'+tags(p.interests)+'</div><div class="profile-section"><h2>Goals</h2>'+tags(p.goals)+'</div><div class="profile-section"><h2>Collaboration</h2><p>'+(p.open_to_collaborate?"Open to collaboration":"Not currently open to collaboration")+'</p></div><div class="profile-actions">'+(p.open_to_collaborate?'<a class="btn btn-primary" href="login.html?next=workspace">Log in to send a connection request</a>':'')+'<a class="btn btn-secondary" href="discovery.html">Back to Discover</a></div>';
+})
+.catch(error=>{root.innerHTML='<div class="profile-error"><h2>Profile unavailable</h2><p>'+esc(error.message)+'</p><a href="discovery.html">Return to Discover</a></div>';});
+})();
+</script></body></html>
