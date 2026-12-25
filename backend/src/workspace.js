@@ -735,6 +735,22 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     res.json({message:"Report status updated."});
   }));
 
+
+  router.delete("/communities/:id/members/:userId",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),userId=z.string().uuid().safeParse(req.params.userId);
+    if(!id.success||!userId.success) return res.status(400).json({error:"Invalid member."});
+    const manager=await communityManager(id.data,req.auth.user_id,["owner","admin","moderator"]);
+    if(!manager) return res.status(403).json({error:"Only community leadership can remove members."});
+    if(userId.data===req.auth.user_id) return res.status(400).json({error:"Use Leave community to remove yourself."});
+    const target=await pool.query("SELECT role FROM linkup.community_members WHERE community_id=$1 AND user_id=$2 AND membership_status='active'",[id.data,userId.data]);
+    if(!target.rowCount) return res.status(404).json({error:"Active member not found."});
+    if(target.rows[0].role==="owner") return res.status(409).json({error:"The community owner cannot be removed."});
+    if(manager.role!=="owner"&&target.rows[0].role==="admin") return res.status(403).json({error:"Only the owner can remove an administrator."});
+    await pool.query("UPDATE linkup.community_members SET membership_status='removed' WHERE community_id=$1 AND user_id=$2",[id.data,userId.data]);
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:userId.data,eventType:"workspace.community_member_removed",req,metadata:{community_id:id.data}});
+    res.json({message:"Member removed from the community."});
+  }));
+
   router.patch("/communities/:id/members/:userId/role",asyncRoute(async(req,res)=>{
     const id=z.string().uuid().safeParse(req.params.id),userId=z.string().uuid().safeParse(req.params.userId);
     const parsed=z.object({role:z.enum(["admin","moderator","member"])}).strict().safeParse(req.body);
