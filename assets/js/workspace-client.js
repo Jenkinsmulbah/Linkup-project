@@ -193,11 +193,11 @@
       container.innerHTML = data.communities.map(c => {
         const status = c.membership_status || "";
         const owner = c.owner_user_id === currentUser.id;
-        const action = owner ? '<span class="project-status">Owner</span>'
+        const action = owner ? '<span class="project-status">Owner</span><button class="btn btn-secondary btn-small" type="button" data-community-requests="' + escapeHtml(c.id) + '">Review requests</button>'
           : status === "active" ? '<button class="btn btn-secondary btn-small" type="button" data-community-leave="' + escapeHtml(c.id) + '">Leave</button>'
           : status === "pending" ? '<span class="project-status">Approval pending</span>'
           : '<button class="btn btn-primary btn-small" type="button" data-community-join="' + escapeHtml(c.id) + '">' + (c.visibility === "private" ? "Request to join" : "Join community") + '</button>';
-        return '<article class="member-card"><div class="project-item-top"><div><h3>' + escapeHtml(c.name) + '</h3><div class="member-meta">' + escapeHtml(c.category) + ' · ' + Number(c.member_count) + ' members</div></div><span class="project-status">' + escapeHtml(c.visibility) + '</span></div><p>' + escapeHtml(c.description || "No description provided.") + '</p><div class="card-actions">' + action + '</div></article>';
+        return '<article class="member-card"><div class="project-item-top"><div><h3>' + escapeHtml(c.name) + '</h3><div class="member-meta">' + escapeHtml(c.category) + ' · ' + Number(c.member_count) + ' members</div></div><span class="project-status">' + escapeHtml(c.visibility) + '</span></div><p>' + escapeHtml(c.description || "No description provided.") + '</p><div class="card-actions">' + action + '</div><div data-community-request-list="' + escapeHtml(c.id) + '" hidden></div></article>';
       }).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + '</div>'; }
   }
@@ -371,12 +371,30 @@
     const connect = event.target.closest("[data-connect]");
     const communityJoin = event.target.closest("[data-community-join]");
     const communityLeave = event.target.closest("[data-community-leave]");
+    const communityRequests = event.target.closest("[data-community-requests]");
+    const communityRequestRespond = event.target.closest("[data-community-request-respond]");
     const respond = event.target.closest("[data-respond]");
     const read = event.target.closest("[data-read-notification]");
     const removeProject = event.target.closest("[data-project-delete]");
     const notificationRespond = event.target.closest("[data-notification-respond]");
     try {
-      if (communityJoin) {
+      if (communityRequests) {
+        communityRequests.disabled = true;
+        const id = communityRequests.dataset.communityRequests;
+        const target = document.querySelector('[data-community-request-list="' + CSS.escape(id) + '"]');
+        const data = await request("/api/workspace/communities/" + encodeURIComponent(id) + "/requests");
+        target.hidden = false;
+        target.innerHTML = data.requests.length ? '<div class="tag-row"><strong>Pending requests</strong></div>' + data.requests.map(member => '<div class="project-item"><strong>' + escapeHtml(member.display_name) + '</strong><div class="member-meta">@' + escapeHtml(member.username) + (member.headline ? ' · ' + escapeHtml(member.headline) : '') + '</div><div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-community-request-respond="' + escapeHtml(id) + '" data-user-id="' + escapeHtml(member.user_id) + '" data-status="accepted">Approve</button><button class="btn btn-secondary btn-small" type="button" data-community-request-respond="' + escapeHtml(id) + '" data-user-id="' + escapeHtml(member.user_id) + '" data-status="declined">Decline</button></div></div>').join("") : '<p class="member-meta">There are no pending requests.</p>';
+        communityRequests.disabled = false;
+      } else if (communityRequestRespond) {
+        communityRequestRespond.disabled = true;
+        const id = communityRequestRespond.dataset.communityRequestRespond;
+        const result = await request("/api/workspace/communities/" + encodeURIComponent(id) + "/requests/" + encodeURIComponent(communityRequestRespond.dataset.userId) + "/respond", {
+          method: "POST", body: { status: communityRequestRespond.dataset.status }
+        });
+        alertMessage(result.message, "success");
+        await loadCommunities($("#workspace-community-search").elements.q.value);
+      } else if (communityJoin) {
         communityJoin.disabled = true;
         const result = await request("/api/workspace/communities/" + encodeURIComponent(communityJoin.dataset.communityJoin) + "/join", { method: "POST", body: {} });
         alertMessage(result.message, "success");
