@@ -190,16 +190,26 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid registration details.", details: parsed.error.issues.map(i => ({ field: i.path.join("."), message: i.message })) });
   if (!isAtLeast18(parsed.data.dateOfBirth)) return res.status(400).json({ error: "LINKUP accounts are restricted to people aged 18 or older." });
+  const registrationStartedAt = performance.now();
+  const registrationTimings = {};
+  let registrationOutcome = "failed";
   const email = parsed.data.email.toLowerCase();
   const username = parsed.data.username;
+  let stageStartedAt = performance.now();
   const passwordHash = await hashPassword(parsed.data.password);
+  registrationTimings.passwordHashMs = Math.round(performance.now() - stageStartedAt);
   const rawToken = randomToken();
   const ttlMs = config.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
-  const client = await pool.connect();
+  let client;
   let userId;
 
   try {
+    stageStartedAt = performance.now();
+    client = await pool.connect();
+    registrationTimings.databaseConnectMs = Math.round(performance.now() - stageStartedAt);
+    stageStartedAt = performance.now();
     await client.query("BEGIN");
+    registrationTimings.beginMs = Math.round(performance.now() - stageStartedAt);
     const inserted = await client.query(
       `INSERT INTO linkup.users (email, username, password_hash, date_of_birth, status)
        VALUES ($1, $2, $3, $4, 'active')
@@ -207,15 +217,21 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
       [email, username, passwordHash, parsed.data.dateOfBirth]
     );
     userId = inserted.rows[0].id;
+    registrationTimings.insertUserMs = Math.round(performance.now() - stageStartedAt);
+    stageStartedAt = performance.now();
     await client.query(
       "INSERT INTO linkup.user_roles (user_id, role_id) SELECT $1, id FROM linkup.roles WHERE role_key = 'member'",
       [userId]
     );
+    registrationTimings.assignRoleMs = Math.round(performance.now() - stageStartedAt);
+    stageStartedAt = performance.now();
     await client.query(
       `INSERT INTO linkup.sessions (user_id, token_hash, expires_at, user_agent, ip_address)
        VALUES ($1, $2, now() + ($3 * interval '1 millisecond'), $4, $5)`,
       [userId, hashStoredToken(rawToken), ttlMs, req.get("user-agent") || null, req.ip || null]
     );
+    registrationTimings.createSessionMs = Math.round(performance.now() - stageStartedAt);
+    stageStartedAt = performance.now();
     await audit(client, { subjectUserId: userId, eventType: "auth.registration_created", req, metadata: {
         email_domain: email.split("@")[1],
         age_eligibility: "18_plus_self_declaration",
@@ -223,13 +239,19 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
         terms_version: "2026-12-23",
         privacy_policy_version: "2026-12-23"
       } });
+    registrationTimings.auditLogMs = Math.round(performance.now() - stageStartedAt);
+    stageStartedAt = performance.now();
     await client.query("COMMIT");
+    registrationTimings.commitMs = Math.round(performance.now() - stageStartedAt);
+    registrationOutcome = "success";
   } catch (error) {
-    await client.query("ROLLBACK");
+    if (client) await client.query("ROLLBACK");
     if (error.code === "23505") return res.status(409).json({ error: "That email address or username is already registered." });
     throw error;
   } finally {
-    client.release();
+    if (client) client.release();
+    registrationTimings.totalMs = Math.round(performance.now() - registrationStartedAt);
+    console.info("LINKUP registration timing:", JSON.stringify({ outcome: registrationOutcome, ...registrationTimings }));
   }
 
   setSessionCookie(res, rawToken, ttlMs);
