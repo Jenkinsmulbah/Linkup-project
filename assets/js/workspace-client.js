@@ -197,7 +197,12 @@
 
   function renderNotifications(rows, target) {
     if (!rows.length) { target.innerHTML = '<div class="empty-state">No notifications yet. Updates will appear here when people connect with you.</div>'; return; }
-    target.innerHTML = rows.map(n => '<article class="notification-item ' + (!n.read_at ? "unread" : "") + '"><div class="notification-top"><h3>' + escapeHtml(n.title) + '</h3><span class="notification-time">' + new Date(n.created_at).toLocaleString() + '</span></div><p>' + escapeHtml(n.body) + '</p>' + (!n.read_at ? '<button class="text-link" type="button" data-read-notification="' + n.id + '">Mark as read</button>' : '<span class="notification-time">Read</span>') + '</article>').join("");
+    target.innerHTML = rows.map(n => {
+      const requestActions = n.notification_type === "connection_request" && n.resource_id
+        ? '<div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="accepted" data-notification-id="' + escapeHtml(n.id) + '">Accept request</button><button class="btn btn-secondary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="declined" data-notification-id="' + escapeHtml(n.id) + '">Decline</button></div>'
+        : "";
+      return '<article class="notification-item ' + (!n.read_at ? "unread" : "") + '"><div class="notification-top"><h3>' + escapeHtml(n.title) + '</h3><span class="notification-time">' + new Date(n.created_at).toLocaleString() + '</span></div><p>' + escapeHtml(n.body) + '</p>' + requestActions + (!n.read_at ? '<button class="text-link" type="button" data-read-notification="' + n.id + '">Mark as read</button>' : '<span class="notification-time">Read</span>') + '</article>';
+    }).join("");
   }
 
   async function loadNotifications() {
@@ -314,6 +319,7 @@
     const respond = event.target.closest("[data-respond]");
     const read = event.target.closest("[data-read-notification]");
     const removeProject = event.target.closest("[data-project-delete]");
+    const notificationRespond = event.target.closest("[data-notification-respond]");
     try {
       if (removeProject) {
         if (!window.confirm("Delete this project? This action cannot be undone.")) return;
@@ -333,6 +339,17 @@
         respond.disabled = true;
         const result = await request("/api/workspace/connections/" + encodeURIComponent(respond.dataset.respond) + "/respond", { method: "POST", body: { status: respond.dataset.status } });
         alertMessage(result.message, "success");
+        await loadConnections();
+        await refreshOverview();
+      } else if (notificationRespond) {
+        notificationRespond.disabled = true;
+        const notificationId = notificationRespond.dataset.notificationId;
+        const result = await request("/api/workspace/connections/" + encodeURIComponent(notificationRespond.dataset.notificationRespond) + "/respond", {
+          method: "POST", body: { status: notificationRespond.dataset.status }
+        });
+        await request("/api/workspace/notifications/" + encodeURIComponent(notificationId) + "/read", { method: "POST", body: {} });
+        alertMessage(result.message, "success");
+        await loadNotifications();
         await loadConnections();
         await refreshOverview();
       } else if (read) {
