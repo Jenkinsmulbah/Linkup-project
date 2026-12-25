@@ -27,7 +27,9 @@ const communitySchema = z.object({
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().max(600).default(""),
   category: z.string().trim().min(2).max(50),
-  visibility: z.enum(["public", "private"]).default("public")
+  visibility: z.enum(["public", "private"]).default("public"),
+  privateVisibility: z.enum(["hidden", "discoverable"]).default("hidden"),
+  rules: z.string().trim().max(4000).default("")
 }).strict();
 
 const responseSchema = z.object({ status: z.enum(["accepted", "declined"]) });
@@ -303,7 +305,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.get("/communities", asyncRoute(async (req, res) => {
     const q = String(req.query.q || "").trim().slice(0, 80);
     const result = await pool.query(
-      `SELECT c.id, c.owner_user_id, c.name, c.description, c.category, c.visibility, c.created_at,
+      `SELECT c.id, c.owner_user_id, c.name, c.description, c.category, c.visibility, c.private_visibility, c.rules, c.created_at,
         COALESCE(cm.membership_status, '') AS membership_status,
         (SELECT count(*)::int FROM linkup.community_members active_members
          WHERE active_members.community_id = c.id AND active_members.membership_status = 'active') AS member_count
@@ -311,7 +313,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
        LEFT JOIN linkup.community_members cm
          ON cm.community_id = c.id AND cm.user_id = $1
        WHERE c.status = 'active'
-         AND (c.visibility = 'public' OR cm.membership_status IN ('active','pending'))
+         AND (c.visibility = 'public' OR c.private_visibility = 'discoverable' OR cm.membership_status IN ('active','pending'))
          AND ($2 = '' OR concat_ws(' ', c.name, c.description, c.category) ILIKE '%' || $2 || '%')
        ORDER BY COALESCE(cm.membership_status = 'active', false) DESC, c.created_at DESC
        LIMIT 60`,
@@ -329,17 +331,25 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     try {
       await client.query("BEGIN");
       const created = await client.query(
-        `INSERT INTO linkup.communities (owner_user_id, name, description, category, visibility)
-         VALUES ($1,$2,$3,$4,$5)
-         RETURNING id, name, description, category, visibility, status, created_at`,
-        [req.auth.user_id, community.name, community.description, community.category, community.visibility]
+        `INSERT INTO linkup.communities (owner_user_id, name, description, category, visibility, private_visibility, rules)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         RETURNING id, name, description, category, visibility, private_visibility, rules, status, created_at`,
+        [req.auth.user_id, community.name, community.description, community.category, community.visibility, community.privateVisibility, community.rules]
       );
       await client.query(
         `INSERT INTO linkup.community_members (community_id, user_id, role, membership_status)
          VALUES ($1,$2,'owner','active')`,
         [created.rows[0].id, req.auth.user_id]
       );
-      await audit(client, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "workspace.community_created", req, metadata: { community_id: created.rows[0].id, visibility: community.visibility } });
+      await client.query(
+        `INSERT INTO linkup.community_channels (community_id, name, description, channel_type, position)
+         VALUES ($1,'General','General community discussions.','discussion',0),
+               ($1,'Learning Resources','Share useful learning materials and references.','discussion',1),
+               ($1,'Ideas & Opportunities','Discuss ideas, opportunities and ways to collaborate.','discussion',2),
+               ($1,'Announcements','Official updates from community leadership.','announcements',3)`,
+        [created.rows[0].id]
+      );
+      await audit(client, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "workspace.community_created", req, metadata: { community_id: created.rows[0].id, visibility: community.visibility, private_visibility: community.privateVisibility } });
       await client.query("COMMIT");
       res.status(201).json({ community: { ...created.rows[0], membership_status: "active", member_count: 1 }, message: "Community created." });
     } catch (error) {
@@ -359,6 +369,10 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
         [id.data]
       );
       if (!found.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Community not found." }); }
+      if (found.rows[0].visibility === "private" && found.rows[0].private_visibility === "hidden") {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "This private community is available by invitation only." });
+      }
       const membershipStatus = found.rows[0].visibility === "private" ? "pending" : "active";
       const existing = await client.query(
         "SELECT role, membership_status FROM linkup.community_members WHERE community_id = $1 AND user_id = $2 FOR UPDATE",
@@ -470,6 +484,283 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     }
     await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "workspace.community_left", req, metadata: { community_id: id.data } });
     res.json({ message: "You left the community or withdrew your request." });
+  }));
+
+
+  // Community access helpers: content and member lists require active membership.
+  async function communityMember(communityId, userId) {
+    const result = await pool.query(
+      "SELECT c.id, c.owner_user_id, cm.role FROM linkup.communities c JOIN linkup.community_members cm ON cm.community_id = c.id WHERE c.id = $1 AND c.status = 'active' AND cm.user_id = $2 AND cm.membership_status = 'active'",
+      [communityId, userId]
+    );
+    return result.rows[0] || null;
+  }
+  async function communityManager(communityId, userId, roles = ["owner","admin"]) {
+    const result = await pool.query(
+      "SELECT c.id, cm.role FROM linkup.communities c JOIN linkup.community_members cm ON cm.community_id = c.id WHERE c.id = $1 AND c.status = 'active' AND cm.user_id = $2 AND cm.membership_status = 'active' AND cm.role = ANY($3::varchar[])",
+      [communityId, userId, roles]
+    );
+    return result.rows[0] || null;
+  }
+
+  router.patch("/communities/:id/settings", asyncRoute(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    const parsed = z.object({
+      name: z.string().trim().min(2).max(80),
+      description: z.string().trim().max(600).default(""),
+      category: z.string().trim().min(2).max(50),
+      visibility: z.enum(["public","private"]),
+      privateVisibility: z.enum(["hidden","discoverable"]).default("hidden"),
+      rules: z.string().trim().max(4000).default("")
+    }).strict().safeParse(req.body);
+    if (!id.success || !parsed.success) return res.status(400).json({ error: "Check the community settings." });
+    const manager = await communityManager(id.data, req.auth.user_id);
+    if (!manager) return res.status(403).json({ error: "Only the owner or an administrator can change community settings." });
+    const p = parsed.data;
+    const result = await pool.query(
+      `UPDATE linkup.communities SET name=$1, description=$2, category=$3, visibility=$4,
+       private_visibility=$5, rules=$6, updated_at=now() WHERE id=$7
+       RETURNING id,name,description,category,visibility,private_visibility,rules`,
+      [p.name,p.description,p.category,p.visibility,p.privateVisibility,p.rules,id.data]
+    );
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:req.auth.user_id,eventType:"workspace.community_settings_updated",req,metadata:{community_id:id.data}});
+    res.json({community:result.rows[0],message:"Community settings saved."});
+  }));
+
+  router.get("/communities/:id/members", asyncRoute(async (req,res) => {
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid community."});
+    const access=await communityMember(id.data,req.auth.user_id);
+    if(!access) return res.status(403).json({error:"Only approved community members can view the member directory."});
+    const result=await pool.query(
+      `SELECT cm.user_id,cm.role,cm.joined_at,u.username,
+        COALESCE(mp.display_name,u.username) AS display_name,COALESCE(mp.headline,'') AS headline,
+        COALESCE(mp.city,'') AS city,COALESCE(mp.country,'') AS country
+       FROM linkup.community_members cm JOIN linkup.users u ON u.id=cm.user_id
+       LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id
+       WHERE cm.community_id=$1 AND cm.membership_status='active'
+       ORDER BY CASE cm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'moderator' THEN 2 ELSE 3 END,cm.joined_at ASC
+       LIMIT 200`,[id.data]);
+    res.json({members:result.rows});
+  }));
+
+  router.post("/communities/:id/invitations", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    const parsed=z.object({userId:z.string().uuid()}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success||parsed.data.userId===req.auth.user_id) return res.status(400).json({error:"Choose a valid LINKUP member."});
+    const manager=await communityManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(403).json({error:"Only owners and administrators can invite members."});
+    const target=await pool.query("SELECT id FROM linkup.users WHERE id=$1 AND status='active'",[parsed.data.userId]);
+    if(!target.rowCount) return res.status(404).json({error:"That LINKUP member was not found."});
+    const already=await pool.query("SELECT membership_status FROM linkup.community_members WHERE community_id=$1 AND user_id=$2",[id.data,parsed.data.userId]);
+    if(already.rowCount&&already.rows[0].membership_status==="active") return res.status(409).json({error:"That person is already a member."});
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const invite=await client.query(
+        `INSERT INTO linkup.community_invitations(community_id,invited_user_id,invited_by_user_id)
+         VALUES($1,$2,$3) RETURNING id`,[id.data,parsed.data.userId,req.auth.user_id]);
+      await client.query(
+        `INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id)
+         VALUES($1,$2,'community_invitation','Community invitation','You have been invited to join a LINKUP community.',$3)`,
+        [parsed.data.userId,req.auth.user_id,invite.rows[0].id]);
+      await audit(client,{actorUserId:req.auth.user_id,subjectUserId:parsed.data.userId,eventType:"workspace.community_invitation_sent",req,metadata:{community_id:id.data}});
+      await client.query("COMMIT");
+      res.status(201).json({message:"Invitation sent."});
+    }catch(error){try{await client.query("ROLLBACK");}catch(_){} if(error.code==="23505") return res.status(409).json({error:"A pending invitation already exists."}); throw error;}
+    finally{client.release();}
+  }));
+
+  router.get("/community-invitations",asyncRoute(async(req,res)=>{
+    const result=await pool.query(
+      `SELECT i.id,i.community_id,i.status,i.created_at,c.name,c.description,c.category,
+        COALESCE(mp.display_name,u.username) AS invited_by_name,u.username AS invited_by_username
+       FROM linkup.community_invitations i JOIN linkup.communities c ON c.id=i.community_id
+       JOIN linkup.users u ON u.id=i.invited_by_user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id
+       WHERE i.invited_user_id=$1 AND i.status='pending' AND c.status='active'
+       ORDER BY i.created_at DESC LIMIT 50`,[req.auth.user_id]);
+    res.json({invitations:result.rows});
+  }));
+
+  router.post("/community-invitations/:id/respond",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    const parsed=z.object({status:z.enum(["accepted","declined"])}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Invalid invitation response."});
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const invitation=await client.query(
+        "SELECT id,community_id FROM linkup.community_invitations WHERE id=$1 AND invited_user_id=$2 AND status='pending' FOR UPDATE",
+        [id.data,req.auth.user_id]);
+      if(!invitation.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Pending invitation not found."});}
+      if(parsed.data.status==="accepted"){
+        await client.query(
+          `INSERT INTO linkup.community_members(community_id,user_id,role,membership_status)
+           VALUES($1,$2,'member','active')
+           ON CONFLICT(community_id,user_id) DO UPDATE SET role='member',membership_status='active',joined_at=now()`,
+          [invitation.rows[0].community_id,req.auth.user_id]);
+      }
+      await client.query("UPDATE linkup.community_invitations SET status=$1,responded_at=now() WHERE id=$2",
+        [parsed.data.status,id.data]);
+      await audit(client,{actorUserId:req.auth.user_id,subjectUserId:req.auth.user_id,eventType:"workspace.community_invitation_responded",req,metadata:{community_id:invitation.rows[0].community_id,status:parsed.data.status}});
+      await client.query("COMMIT");
+      res.json({message:parsed.data.status==="accepted"?"Invitation accepted. You are now a member.":"Invitation declined."});
+    }catch(error){try{await client.query("ROLLBACK");}catch(_){}throw error;}
+    finally{client.release();}
+  }));
+
+  router.get("/communities/:id/channels",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid community."});
+    if(!await communityMember(id.data,req.auth.user_id)) return res.status(403).json({error:"Join this community to view its channels."});
+    const result=await pool.query("SELECT id,name,description,channel_type,position FROM linkup.community_channels WHERE community_id=$1 ORDER BY position,created_at",[id.data]);
+    res.json({channels:result.rows});
+  }));
+
+  router.post("/communities/:id/channels",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    const parsed=z.object({name:z.string().trim().min(2).max(50),description:z.string().trim().max(240).default(""),channelType:z.enum(["discussion","announcements"]).default("discussion")}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Check the channel details."});
+    if(!await communityManager(id.data,req.auth.user_id)) return res.status(403).json({error:"Only owners and administrators can create channels."});
+    try{
+      const result=await pool.query(
+        "INSERT INTO linkup.community_channels(community_id,name,description,channel_type,position) VALUES($1,$2,$3,$4,COALESCE((SELECT max(position)+1 FROM linkup.community_channels WHERE community_id=$1),0)) RETURNING id,name,description,channel_type,position",
+        [id.data,parsed.data.name,parsed.data.description,parsed.data.channelType]);
+      res.status(201).json({channel:result.rows[0],message:"Channel created."});
+    }catch(error){if(error.code==="23505") return res.status(409).json({error:"A channel with that name already exists."});throw error;}
+  }));
+
+  router.get("/communities/:id/posts",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    const channelId=z.string().uuid().safeParse(String(req.query.channelId||""));
+    if(!id.success||!channelId.success) return res.status(400).json({error:"Choose a valid channel."});
+    if(!await communityMember(id.data,req.auth.user_id)) return res.status(403).json({error:"Only approved members can view discussions."});
+    const channel=await pool.query("SELECT id FROM linkup.community_channels WHERE id=$1 AND community_id=$2",[channelId.data,id.data]);
+    if(!channel.rowCount) return res.status(404).json({error:"Channel not found."});
+    const result=await pool.query(
+      `SELECT p.id,p.title,p.body,p.post_type,p.is_pinned,p.is_locked,p.created_at,p.updated_at,
+        p.author_user_id,COALESCE(mp.display_name,u.username) AS author_name,u.username,
+        (SELECT count(*)::int FROM linkup.community_post_replies r WHERE r.post_id=p.id AND r.deleted_at IS NULL) AS reply_count
+       FROM linkup.community_posts p JOIN linkup.users u ON u.id=p.author_user_id
+       LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id
+       WHERE p.community_id=$1 AND p.channel_id=$2
+       ORDER BY p.is_pinned DESC,p.created_at DESC LIMIT 100`,[id.data,channelId.data]);
+    res.json({posts:result.rows});
+  }));
+
+  router.post("/communities/:id/posts",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    const parsed=z.object({channelId:z.string().uuid(),title:z.string().trim().min(3).max(160),body:z.string().trim().min(1).max(10000)}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Check the discussion title and content."});
+    const member=await communityMember(id.data,req.auth.user_id);
+    if(!member) return res.status(403).json({error:"Only approved members can publish in this community."});
+    const channel=await pool.query("SELECT channel_type FROM linkup.community_channels WHERE id=$1 AND community_id=$2",[parsed.data.channelId,id.data]);
+    if(!channel.rowCount) return res.status(404).json({error:"Channel not found."});
+    if(channel.rows[0].channel_type==="announcements"&&!["owner","admin","moderator"].includes(member.role)) return res.status(403).json({error:"Only community leadership can publish announcements."});
+    const result=await pool.query(
+      `INSERT INTO linkup.community_posts(community_id,channel_id,author_user_id,post_type,title,body)
+       VALUES($1,$2,$3,$4,$5,$6) RETURNING id,title,body,post_type,created_at`,
+      [id.data,parsed.data.channelId,req.auth.user_id,channel.rows[0].channel_type==="announcements"?"announcement":"discussion",parsed.data.title,parsed.data.body]);
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:req.auth.user_id,eventType:"workspace.community_post_created",req,metadata:{community_id:id.data,post_id:result.rows[0].id}});
+    res.status(201).json({post:result.rows[0],message:"Post published."});
+  }));
+
+  router.get("/community-posts/:id/replies",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid post."});
+    const post=await pool.query("SELECT community_id FROM linkup.community_posts WHERE id=$1",[id.data]);
+    if(!post.rowCount) return res.status(404).json({error:"Post not found."});
+    if(!await communityMember(post.rows[0].community_id,req.auth.user_id)) return res.status(403).json({error:"Only approved members can read replies."});
+    const result=await pool.query(
+      `SELECT r.id,r.body,r.created_at,r.author_user_id,COALESCE(mp.display_name,u.username) AS author_name,u.username
+       FROM linkup.community_post_replies r JOIN linkup.users u ON u.id=r.author_user_id
+       LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id
+       WHERE r.post_id=$1 AND r.deleted_at IS NULL ORDER BY r.created_at ASC LIMIT 200`,[id.data]);
+    res.json({replies:result.rows});
+  }));
+
+  router.post("/community-posts/:id/replies",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    const parsed=z.object({body:z.string().trim().min(1).max(5000)}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Enter a valid reply."});
+    const post=await pool.query("SELECT community_id,is_locked FROM linkup.community_posts WHERE id=$1",[id.data]);
+    if(!post.rowCount) return res.status(404).json({error:"Post not found."});
+    if(!await communityMember(post.rows[0].community_id,req.auth.user_id)) return res.status(403).json({error:"Only approved members can reply."});
+    if(post.rows[0].is_locked) return res.status(409).json({error:"This discussion is locked."});
+    const result=await pool.query("INSERT INTO linkup.community_post_replies(post_id,author_user_id,body) VALUES($1,$2,$3) RETURNING id,body,created_at",[id.data,req.auth.user_id,parsed.data.body]);
+    res.status(201).json({reply:result.rows[0],message:"Reply added."});
+  }));
+
+  router.post("/communities/:id/reports",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    const parsed=z.object({postId:z.string().uuid().optional(),reportedUserId:z.string().uuid().optional(),reason:z.enum(["spam","harassment","hate","misinformation","inappropriate","other"]),details:z.string().trim().max(1000).default("")}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success||(!parsed.data.postId&&!parsed.data.reportedUserId)) return res.status(400).json({error:"Choose a post or member and a report reason."});
+    if(!await communityMember(id.data,req.auth.user_id)) return res.status(403).json({error:"Only community members can submit reports."});
+    if(parsed.data.postId){
+      const post=await pool.query("SELECT 1 FROM linkup.community_posts WHERE id=$1 AND community_id=$2",[parsed.data.postId,id.data]);
+      if(!post.rowCount) return res.status(404).json({error:"That post does not belong to this community."});
+    }
+    const result=await pool.query(
+      `INSERT INTO linkup.community_reports(community_id,reporter_user_id,post_id,reported_user_id,reason,details)
+       VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [id.data,req.auth.user_id,parsed.data.postId||null,parsed.data.reportedUserId||null,parsed.data.reason,parsed.data.details]);
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:req.auth.user_id,eventType:"workspace.community_report_submitted",req,metadata:{community_id:id.data,report_id:result.rows[0].id}});
+    res.status(201).json({message:"Report submitted to community moderators."});
+  }));
+
+  router.get("/communities/:id/reports",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid community."});
+    if(!await communityManager(id.data,req.auth.user_id,["owner","admin","moderator"])) return res.status(403).json({error:"Only community leadership can review reports."});
+    const result=await pool.query(
+      `SELECT r.id,r.reason,r.details,r.status,r.created_at,r.post_id,r.reported_user_id,
+        COALESCE(reporter.display_name,ru.username) AS reporter_name
+       FROM linkup.community_reports r JOIN linkup.users ru ON ru.id=r.reporter_user_id
+       LEFT JOIN linkup.member_profiles reporter ON reporter.user_id=ru.id
+       WHERE r.community_id=$1 ORDER BY r.created_at DESC LIMIT 100`,[id.data]);
+    res.json({reports:result.rows});
+  }));
+
+  router.patch("/communities/:id/reports/:reportId",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),reportId=z.string().uuid().safeParse(req.params.reportId);
+    const parsed=z.object({status:z.enum(["reviewed","resolved","dismissed"])}).strict().safeParse(req.body);
+    if(!id.success||!reportId.success||!parsed.success) return res.status(400).json({error:"Invalid report update."});
+    if(!await communityManager(id.data,req.auth.user_id,["owner","admin","moderator"])) return res.status(403).json({error:"Only community leadership can update reports."});
+    const result=await pool.query(
+      "UPDATE linkup.community_reports SET status=$1,reviewed_by_user_id=$2,reviewed_at=now() WHERE id=$3 AND community_id=$4 RETURNING id",
+      [parsed.data.status,req.auth.user_id,reportId.data,id.data]);
+    if(!result.rowCount) return res.status(404).json({error:"Report not found."});
+    res.json({message:"Report status updated."});
+  }));
+
+  router.patch("/communities/:id/members/:userId/role",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),userId=z.string().uuid().safeParse(req.params.userId);
+    const parsed=z.object({role:z.enum(["admin","moderator","member"])}).strict().safeParse(req.body);
+    if(!id.success||!userId.success||!parsed.success) return res.status(400).json({error:"Invalid role update."});
+    if(!await communityManager(id.data,req.auth.user_id,["owner"])) return res.status(403).json({error:"Only the community owner can assign administrator and moderator roles."});
+    const result=await pool.query(
+      "UPDATE linkup.community_members SET role=$1 WHERE community_id=$2 AND user_id=$3 AND membership_status='active' AND role<>'owner' RETURNING user_id",
+      [parsed.data.role,id.data,userId.data]);
+    if(!result.rowCount) return res.status(404).json({error:"Active community member not found."});
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:userId.data,eventType:"workspace.community_role_updated",req,metadata:{community_id:id.data,role:parsed.data.role}});
+    res.json({message:"Member role updated."});
+  }));
+
+  router.patch("/community-posts/:id/moderation",asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    const parsed=z.object({pinned:z.boolean().optional(),locked:z.boolean().optional(),remove:z.boolean().optional()}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Invalid moderation action."});
+    const post=await pool.query("SELECT community_id FROM linkup.community_posts WHERE id=$1",[id.data]);
+    if(!post.rowCount) return res.status(404).json({error:"Post not found."});
+    if(!await communityManager(post.rows[0].community_id,req.auth.user_id,["owner","admin","moderator"])) return res.status(403).json({error:"Only community moderators can moderate posts."});
+    if(parsed.data.remove){
+      await pool.query("DELETE FROM linkup.community_posts WHERE id=$1",[id.data]);
+      return res.json({message:"Post removed."});
+    }
+    const result=await pool.query(
+      "UPDATE linkup.community_posts SET is_pinned=COALESCE($1,is_pinned),is_locked=COALESCE($2,is_locked),updated_at=now() WHERE id=$3 RETURNING id",
+      [parsed.data.pinned??null,parsed.data.locked??null,id.data]);
+    res.json({message:"Post moderation settings updated."});
   }));
 
   return router;
