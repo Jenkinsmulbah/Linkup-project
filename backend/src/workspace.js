@@ -366,7 +366,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     try {
       await client.query("BEGIN");
       const found = await client.query(
-        "SELECT id, owner_user_id, visibility FROM linkup.communities WHERE id = $1 AND status = 'active' FOR UPDATE",
+        "SELECT id, owner_user_id, visibility, private_visibility FROM linkup.communities WHERE id = $1 AND status = 'active' FOR UPDATE",
         [id.data]
       );
       if (!found.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Community not found." }); }
