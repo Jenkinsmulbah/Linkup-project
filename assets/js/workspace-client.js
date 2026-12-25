@@ -234,6 +234,12 @@
   $$(".workspace-nav").forEach(button => button.addEventListener("click", () => switchView(button.dataset.view)));
   $$("[data-go-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.goView)));
 
+  $("#profile-preview-button").addEventListener("click", () => {
+    const id = (profile && profile.user_id) || $("#profile-preview-button").dataset.profileId;
+    if (!id) { alertMessage("Save your profile first, then preview it.", "info"); return; }
+    window.open("profile.html?id=" + encodeURIComponent(id), "_blank", "noopener");
+  });
+
   $("#profile-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -256,6 +262,8 @@
       profile = { ...profile, ...result.profile };
       profileProgress(profile);
       alertMessage(result.message, "success");
+      const previewButton = $("#profile-preview-button");
+      if (previewButton) previewButton.dataset.profileId = result.profile.user_id;
     } catch (error) { alertMessage(error.message, "error"); }
     finally { button.disabled = false; }
   });
