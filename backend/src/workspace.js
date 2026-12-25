@@ -23,6 +23,13 @@ const projectSchema = z.object({
   skillsNeeded: z.array(z.string().trim().min(1).max(40)).max(20).default([])
 }).strict();
 
+const communitySchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(600).default(""),
+  category: z.string().trim().min(2).max(50),
+  visibility: z.enum(["public", "private"]).default("public")
+}).strict();
+
 const responseSchema = z.object({ status: z.enum(["accepted", "declined"]) });
 const connectionSchema = z.object({ userId: z.string().uuid() });
 
@@ -289,6 +296,125 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
       [id.data, req.auth.user_id]
     );
     res.json({ message: "Notification marked as read." });
+  }));
+
+
+  // Communities: public communities are discoverable; private communities require approval.
+  router.get("/communities", asyncRoute(async (req, res) => {
+    const q = String(req.query.q || "").trim().slice(0, 80);
+    const result = await pool.query(
+      `SELECT c.id, c.name, c.description, c.category, c.visibility, c.created_at,
+        COALESCE(cm.membership_status, '') AS membership_status,
+        (SELECT count(*)::int FROM linkup.community_members active_members
+         WHERE active_members.community_id = c.id AND active_members.membership_status = 'active') AS member_count
+       FROM linkup.communities c
+       LEFT JOIN linkup.community_members cm
+         ON cm.community_id = c.id AND cm.user_id = $1
+       WHERE c.status = 'active'
+         AND (c.visibility = 'public' OR cm.membership_status IN ('active','pending'))
+         AND ($2 = '' OR concat_ws(' ', c.name, c.description, c.category) ILIKE '%' || $2 || '%')
+       ORDER BY (cm.membership_status = 'active') DESC, c.created_at DESC
+       LIMIT 60`,
+      [req.auth.user_id, q]
+    );
+    res.set("Cache-Control", "no-store");
+    res.json({ communities: result.rows });
+  }));
+
+  router.post("/communities", asyncRoute(async (req, res) => {
+    const parsed = communitySchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Check the community details and try again." });
+    const community = parsed.data;
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const created = await client.query(
+        `INSERT INTO linkup.communities (owner_user_id, name, description, category, visibility)
+         VALUES ($1,$2,$3,$4,$5)
+         RETURNING id, name, description, category, visibility, status, created_at`,
+        [req.auth.user_id, community.name, community.description, community.category, community.visibility]
+      );
+      await client.query(
+        `INSERT INTO linkup.community_members (community_id, user_id, role, membership_status)
+         VALUES ($1,$2,'owner','active')`,
+        [created.rows[0].id, req.auth.user_id]
+      );
+      await audit(client, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "workspace.community_created", req, metadata: { community_id: created.rows[0].id, visibility: community.visibility } });
+      await client.query("COMMIT");
+      res.status(201).json({ community: { ...created.rows[0], membership_status: "active", member_count: 1 }, message: "Community created." });
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch (_) {}
+      throw error;
+    } finally { client.release(); }
+  }));
+
+  router.post("/communities/:id/join", asyncRoute(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    if (!id.success) return res.status(400).json({ error: "Invalid community." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const found = await client.query(
+        "SELECT id, owner_user_id, visibility FROM linkup.communities WHERE id = $1 AND status = 'active' FOR UPDATE",
+        [id.data]
+      );
+      if (!found.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Community not found." }); }
+      const membershipStatus = found.rows[0].visibility === "private" ? "pending" : "active";
+      const existing = await client.query(
+        "SELECT role, membership_status FROM linkup.community_members WHERE community_id = $1 AND user_id = $2 FOR UPDATE",
+        [id.data, req.auth.user_id]
+      );
+      if (existing.rowCount && existing.rows[0].membership_status !== "removed") {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: existing.rows[0].membership_status === "pending" ? "Your request is already awaiting approval." : "You are already a member of this community." });
+      }
+      if (existing.rowCount) {
+        await client.query(
+          "UPDATE linkup.community_members SET role = 'member', membership_status = $1, joined_at = now() WHERE community_id = $2 AND user_id = $3",
+          [membershipStatus, id.data, req.auth.user_id]
+        );
+      } else {
+        await client.query(
+          "INSERT INTO linkup.community_members (community_id, user_id, role, membership_status) VALUES ($1,$2,'member',$3)",
+          [id.data, req.auth.user_id, membershipStatus]
+        );
+      }
+      if (membershipStatus === "pending") {
+        await client.query(
+          `INSERT INTO linkup.notifications (user_id, actor_user_id, notification_type, title, body, resource_id)
+           VALUES ($1,$2,'community_join_request','Community join request','A member requested to join your private community.', $3)`,
+          [found.rows[0].owner_user_id, req.auth.user_id, id.data]
+        );
+      }
+      await audit(client, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: membershipStatus === "pending" ? "workspace.community_join_requested" : "workspace.community_joined", req, metadata: { community_id: id.data } });
+      await client.query("COMMIT");
+      res.status(membershipStatus === "pending" ? 202 : 200).json({
+        membership_status: membershipStatus,
+        message: membershipStatus === "pending" ? "Your request was sent to the community owner." : "You joined the community."
+      });
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch (_) {}
+      throw error;
+    } finally { client.release(); }
+  }));
+
+  router.delete("/communities/:id/membership", asyncRoute(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    if (!id.success) return res.status(400).json({ error: "Invalid community." });
+    const removed = await pool.query(
+      "DELETE FROM linkup.community_members WHERE community_id = $1 AND user_id = $2 AND role <> 'owner' RETURNING community_id",
+      [id.data, req.auth.user_id]
+    );
+    if (!removed.rowCount) {
+      const owner = await pool.query(
+        "SELECT 1 FROM linkup.community_members WHERE community_id = $1 AND user_id = $2 AND role = 'owner' AND membership_status = 'active'",
+        [id.data, req.auth.user_id]
+      );
+      if (owner.rowCount) return res.status(409).json({ error: "Community owners cannot leave until ownership is transferred." });
+      return res.status(404).json({ error: "You do not have an active membership or pending request here." });
+    }
+    await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "workspace.community_left", req, metadata: { community_id: id.data } });
+    res.json({ message: "You left the community or withdrew your request." });
   }));
 
   return router;
