@@ -152,8 +152,8 @@
   const render=()=>{
    const q=(search.value||"").toLowerCase().trim(),cat=(category.value||"").toLowerCase();
    const filtered=rows.filter(c=>(!cat||String(c.category).toLowerCase()===cat)&&(!q||[c.name,c.description,c.category].join(" ").toLowerCase().includes(q)));
-   communityGrid.innerHTML=filtered.map(c=>`<article class="community-card"><div class="card-body"><div class="card-meta"><span class="sample-label">${esc(c.category)}</span><span class="inline-note">${Number(c.member_count)} members</span></div><h3>${esc(c.name)}</h3><p>${esc(c.description||"This community has not added a description yet.")}</p><div class="card-foot"><span>Public community</span><a class="text-link" href="login.html?next=workspace">Log in to join →</a></div></div></article>`).join("");
-   count.textContent=filtered.length+" public "+(filtered.length===1?"community":"communities");
+   communityGrid.innerHTML=filtered.map(c=>`<article class="community-card"><div class="card-body"><div class="card-meta"><span class="sample-label">${esc(c.category)}</span><span class="inline-note">${Number(c.member_count)} members</span></div><h3>${esc(c.name)}</h3><p>${esc(c.description||"This community has not added a description yet.")}</p><div class="card-foot"><span>${c.visibility === "public" ? "Public community" : "Private · approval required"}</span><a class="text-link" href="login.html?next=workspace">Log in to view →</a></div></div></article>`).join("");
+   count.textContent=filtered.length+" discoverable "+(filtered.length===1?"community":"communities");
    empty.style.display=filtered.length?"none":"block";
   };
   const load=()=>{
