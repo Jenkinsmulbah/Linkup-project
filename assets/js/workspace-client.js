@@ -328,8 +328,20 @@
     }
   }
 
-  $$(".workspace-nav").forEach(button => button.addEventListener("click", () => switchView(button.dataset.view)));
-  $$("[data-go-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.goView)));
+  $(".workspace-nav[data-view]").forEach(button => button.addEventListener("click", () => {
+    switchView(button.dataset.view);
+    const sidebar = $(".workspace-sidebar");
+    sidebar.classList.remove("more-open");
+    const more = $(".mobile-more-toggle");
+    if (more) more.setAttribute("aria-expanded", "false");
+  }));
+  const mobileMore = $(".mobile-more-toggle");
+  if (mobileMore) mobileMore.addEventListener("click", () => {
+    const sidebar = $(".workspace-sidebar");
+    const open = sidebar.classList.toggle("more-open");
+    mobileMore.setAttribute("aria-expanded", String(open));
+  });
+  $("[data-go-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.goView)));
 
   $("#profile-preview-button").addEventListener("click", () => {
     const id = (profile && profile.user_id) || $("#profile-preview-button").dataset.profileId;
