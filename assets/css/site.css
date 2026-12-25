@@ -227,3 +227,11 @@ p{margin:0 0 16px;color:var(--muted)}
 .password-toggle:hover{background:var(--surface-2);color:var(--ink)}
 .password-toggle:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 35%,transparent);outline-offset:1px}
 .password-toggle svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+
+/* LINKUP initials avatars */
+.avatar-initials{display:grid;place-items:center;flex:0 0 auto;background:linear-gradient(145deg,#2868f2,#20a9b6);color:#fff;font-family:Manrope,Arial,sans-serif;font-weight:800;letter-spacing:.02em;object-fit:initial}
+.profile-avatar{display:grid;place-items:center;background:linear-gradient(145deg,#2868f2,#20a9b6);color:#fff;font-family:Manrope,Arial,sans-serif;font-weight:800}
+.member-card-heading{display:flex;align-items:center;gap:13px;margin-bottom:12px;min-width:0}
+.member-card-heading>div:last-child{min-width:0}
+.member-card-heading h3{margin:0 0 3px}
