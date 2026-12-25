@@ -546,13 +546,15 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
 
   router.post("/communities/:id/invitations", asyncRoute(async(req,res)=>{
     const id=z.string().uuid().safeParse(req.params.id);
-    const parsed=z.object({userId:z.string().uuid()}).strict().safeParse(req.body);
-    if(!id.success||!parsed.success||parsed.data.userId===req.auth.user_id) return res.status(400).json({error:"Choose a valid LINKUP member."});
+    const parsed=z.object({username:z.string().trim().min(3).max(30).regex(/^[A-Za-z0-9_]+$/)}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Enter a valid LINKUP username."});
     const manager=await communityManager(id.data,req.auth.user_id);
     if(!manager) return res.status(403).json({error:"Only owners and administrators can invite members."});
-    const target=await pool.query("SELECT id FROM linkup.users WHERE id=$1 AND status='active'",[parsed.data.userId]);
+    const target=await pool.query("SELECT id FROM linkup.users WHERE lower(username)=lower($1) AND status='active'",[parsed.data.username]);
     if(!target.rowCount) return res.status(404).json({error:"That LINKUP member was not found."});
-    const already=await pool.query("SELECT membership_status FROM linkup.community_members WHERE community_id=$1 AND user_id=$2",[id.data,parsed.data.userId]);
+    const invitedUserId=target.rows[0].id;
+    if(invitedUserId===req.auth.user_id) return res.status(400).json({error:"You are already the community owner or administrator."});
+    const already=await pool.query("SELECT membership_status FROM linkup.community_members WHERE community_id=$1 AND user_id=$2",[id.data,invitedUserId]);
     if(already.rowCount&&already.rows[0].membership_status==="active") return res.status(409).json({error:"That person is already a member."});
     const client=await pool.connect();
     try{
@@ -563,8 +565,8 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
       await client.query(
         `INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id)
          VALUES($1,$2,'community_invitation','Community invitation','You have been invited to join a LINKUP community.',$3)`,
-        [parsed.data.userId,req.auth.user_id,invite.rows[0].id]);
-      await audit(client,{actorUserId:req.auth.user_id,subjectUserId:parsed.data.userId,eventType:"workspace.community_invitation_sent",req,metadata:{community_id:id.data}});
+        [invitedUserId,req.auth.user_id,invite.rows[0].id]);
+      await audit(client,{actorUserId:req.auth.user_id,subjectUserId:invitedUserId,eventType:"workspace.community_invitation_sent",req,metadata:{community_id:id.data}});
       await client.query("COMMIT");
       res.status(201).json({message:"Invitation sent."});
     }catch(error){try{await client.query("ROLLBACK");}catch(_){} if(error.code==="23505") return res.status(409).json({error:"A pending invitation already exists."}); throw error;}
