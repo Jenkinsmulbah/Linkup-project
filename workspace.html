@@ -146,6 +146,11 @@
           <div id="community-room-rules" class="notice" hidden></div>
           <div class="section-subhead"><h3>Channels</h3><span class="field-hint">Discussions and official announcements</span></div>
           <div id="community-channel-list" class="card-actions"></div>
+          <form id="community-channel-form" class="search-bar" hidden>
+            <input name="name" maxlength="50" minlength="2" required placeholder="New channel name">
+            <select name="channelType"><option value="discussion">Discussion channel</option><option value="announcements">Announcements channel</option></select>
+            <button class="btn btn-secondary btn-small" type="submit">Add channel</button>
+          </form>
           <div class="section-subhead"><h3>Start a discussion</h3></div>
           <form id="community-post-form" class="workspace-form">
             <label>Title<input name="title" maxlength="160" minlength="3" required placeholder="What would you like to discuss?"></label>
@@ -156,6 +161,20 @@
           <div id="community-post-feed" class="project-list"><div class="empty-state">Choose a channel to view discussions.</div></div>
           <div class="section-subhead"><h3>Member directory</h3></div>
           <div id="community-member-list" class="member-grid"></div>
+          <div class="section-subhead"><h3>Community moderation</h3><button class="btn btn-secondary btn-small" type="button" id="community-report-load" hidden>Review reports</button></div>
+          <div id="community-report-list" class="project-list" hidden></div>
+          <form id="community-settings-form" class="workspace-form" hidden>
+            <h3>Community settings</h3>
+            <div class="form-grid">
+              <label>Name<input name="name" maxlength="80" minlength="2" required></label>
+              <label>Category<input name="category" maxlength="50" minlength="2" required></label>
+              <label class="full-field">Description<textarea name="description" maxlength="600" rows="2"></textarea></label>
+              <label>Privacy<select name="visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
+              <label>Private visibility<select name="privateVisibility"><option value="hidden">Hidden — invitation only</option><option value="discoverable">Discoverable — request access</option></select></label>
+              <label class="full-field">Rules<textarea name="rules" maxlength="4000" rows="3"></textarea></label>
+            </div>
+            <div class="form-footer"><span class="field-hint">Only owners and administrators can save settings.</span><button class="btn btn-secondary" type="submit">Save settings</button></div>
+          </form>
           <form id="community-invite-form" class="search-bar">
             <input name="username" maxlength="30" required placeholder="LINKUP username to invite">
             <button class="btn btn-secondary" type="submit">Invite member</button>
