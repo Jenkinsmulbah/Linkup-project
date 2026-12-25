@@ -561,7 +561,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
       await client.query("BEGIN");
       const invite=await client.query(
         `INSERT INTO linkup.community_invitations(community_id,invited_user_id,invited_by_user_id)
-         VALUES($1,$2,$3) RETURNING id`,[id.data,parsed.data.userId,req.auth.user_id]);
+         VALUES($1,$2,$3) RETURNING id`,[id.data,invitedUserId,req.auth.user_id]);
       await client.query(
         `INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id)
          VALUES($1,$2,'community_invitation','Community invitation','You have been invited to join a LINKUP community.',$3)`,
