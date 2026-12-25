@@ -53,7 +53,7 @@
   function switchView(name) {
     $$("[data-workspace-view]").forEach(section => { section.hidden = section.dataset.workspaceView !== name; });
     $$(".workspace-nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
-    const loaders = { profile: loadProfile, discover: loadDiscover, "discover-projects": loadDiscoverProjects, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
+    const loaders = { profile: loadProfile, communities: loadCommunities, discover: loadDiscover, "discover-projects": loadDiscoverProjects, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
     if (loaders[name]) loaders[name]();
   }
 
@@ -181,6 +181,27 @@
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
 
+  async function loadCommunities(query = "") {
+    const container = $("#workspace-community-results");
+    container.innerHTML = '<div class="empty-state">Loading communities…</div>';
+    try {
+      const data = await request("/api/workspace/communities?q=" + encodeURIComponent(query));
+      if (!data.communities.length) {
+        container.innerHTML = '<div class="empty-state">No communities match this search yet. Create one to bring people together.</div>';
+        return;
+      }
+      container.innerHTML = data.communities.map(c => {
+        const status = c.membership_status || "";
+        const owner = c.owner_user_id === currentUser.id;
+        const action = owner ? '<span class="project-status">Owner</span>'
+          : status === "active" ? '<button class="btn btn-secondary btn-small" type="button" data-community-leave="' + escapeHtml(c.id) + '">Leave</button>'
+          : status === "pending" ? '<span class="project-status">Approval pending</span>'
+          : '<button class="btn btn-primary btn-small" type="button" data-community-join="' + escapeHtml(c.id) + '">' + (c.visibility === "private" ? "Request to join" : "Join community") + '</button>';
+        return '<article class="member-card"><div class="project-item-top"><div><h3>' + escapeHtml(c.name) + '</h3><div class="member-meta">' + escapeHtml(c.category) + ' · ' + Number(c.member_count) + ' members</div></div><span class="project-status">' + escapeHtml(c.visibility) + '</span></div><p>' + escapeHtml(c.description || "No description provided.") + '</p><div class="card-actions">' + action + '</div></article>';
+      }).join("");
+    } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + '</div>'; }
+  }
+
   async function loadConnections() {
     const container = $("#connection-results");
     container.innerHTML = '<div class="empty-state">Loading connections…</div>';
@@ -271,6 +292,30 @@
   $("#discover-form").addEventListener("submit", event => { event.preventDefault(); loadDiscover(event.currentTarget.elements.q.value); });
   $("#discover-projects-form").addEventListener("submit", event => { event.preventDefault(); loadDiscoverProjects(event.currentTarget.elements.q.value); });
 
+  $("#workspace-community-search").addEventListener("submit", event => {
+    event.preventDefault();
+    loadCommunities(event.currentTarget.elements.q.value);
+  });
+
+  $("#community-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await request("/api/workspace/communities", { method: "POST", body: {
+        name: form.elements.name.value,
+        category: form.elements.category.value,
+        description: form.elements.description.value,
+        visibility: form.elements.visibility.value
+      }});
+      form.reset();
+      alertMessage(result.message, "success");
+      await loadCommunities();
+    } catch (error) { alertMessage(error.message, "error"); }
+    finally { button.disabled = false; }
+  });
+
   $("#project-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -324,12 +369,25 @@
 
   document.addEventListener("click", async event => {
     const connect = event.target.closest("[data-connect]");
+    const communityJoin = event.target.closest("[data-community-join]");
+    const communityLeave = event.target.closest("[data-community-leave]");
     const respond = event.target.closest("[data-respond]");
     const read = event.target.closest("[data-read-notification]");
     const removeProject = event.target.closest("[data-project-delete]");
     const notificationRespond = event.target.closest("[data-notification-respond]");
     try {
-      if (removeProject) {
+      if (communityJoin) {
+        communityJoin.disabled = true;
+        const result = await request("/api/workspace/communities/" + encodeURIComponent(communityJoin.dataset.communityJoin) + "/join", { method: "POST", body: {} });
+        alertMessage(result.message, "success");
+        await loadCommunities($("#workspace-community-search").elements.q.value);
+      } else if (communityLeave) {
+        if (!window.confirm("Leave this community?")) return;
+        communityLeave.disabled = true;
+        const result = await request("/api/workspace/communities/" + encodeURIComponent(communityLeave.dataset.communityLeave) + "/membership", { method: "DELETE", body: {} });
+        alertMessage(result.message, "success");
+        await loadCommunities($("#workspace-community-search").elements.q.value);
+      } else if (removeProject) {
         if (!window.confirm("Delete this project? This action cannot be undone.")) return;
         removeProject.disabled = true;
         const id = removeProject.dataset.projectDelete;
