@@ -190,13 +190,11 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid registration details.", details: parsed.error.issues.map(i => ({ field: i.path.join("."), message: i.message })) });
   if (!isAtLeast18(parsed.data.dateOfBirth)) return res.status(400).json({ error: "LINKUP accounts are restricted to people aged 18 or older." });
-  if (!config.emailConfigured) return res.status(503).json({ error: "Registration is temporarily unavailable because email verification is not configured." });
-
   const email = parsed.data.email.toLowerCase();
   const username = parsed.data.username;
   const passwordHash = await hashPassword(parsed.data.password);
   const rawToken = randomToken();
-  const tokenHash = hashStoredToken(rawToken);
+  const ttlMs = config.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
   const client = await pool.connect();
   let userId;
 
@@ -204,7 +202,7 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
     await client.query("BEGIN");
     const inserted = await client.query(
       `INSERT INTO linkup.users (email, username, password_hash, date_of_birth, status)
-       VALUES ($1, $2, $3, $4, 'pending_verification')
+       VALUES ($1, $2, $3, $4, 'active')
        RETURNING id`,
       [email, username, passwordHash, parsed.data.dateOfBirth]
     );
@@ -214,9 +212,9 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
       [userId]
     );
     await client.query(
-      `INSERT INTO linkup.account_tokens (user_id, token_type, token_hash, expires_at)
-       VALUES ($1, 'email_verification', $2, now() + ($3 * interval '1 hour'))`,
-      [userId, tokenHash, config.EMAIL_VERIFICATION_TTL_HOURS]
+      `INSERT INTO linkup.sessions (user_id, token_hash, expires_at, user_agent, ip_address)
+       VALUES ($1, $2, now() + ($3 * interval '1 millisecond'), $4, $5)`,
+      [userId, hashStoredToken(rawToken), ttlMs, req.get("user-agent") || null, req.ip || null]
     );
     await audit(client, { subjectUserId: userId, eventType: "auth.registration_created", req, metadata: {
         email_domain: email.split("@")[1],
@@ -234,13 +232,9 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
     client.release();
   }
 
-  try {
-    await sendVerificationEmail(email, makeAppUrl("verify-email.html", rawToken));
-  } catch (error) {
-    console.error("Verification email delivery failed:", error.code || error.message);
-    return res.status(503).json({ error: "Your account was created but the verification email could not be delivered. Request another verification email later." });
-  }
-  res.status(201).json({ message: "Account created. Check your email to verify your address before logging in." });
+  setSessionCookie(res, rawToken, ttlMs);
+  res.set("Cache-Control", "no-store");
+  res.status(201).json({ message: "Your LINKUP account is ready.", user: { id: userId, email, username } });
 }));
 
 app.post("/api/auth/resend-verification", authLimiter, asyncRoute(async (req, res) => {
