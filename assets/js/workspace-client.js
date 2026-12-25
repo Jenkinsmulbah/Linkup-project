@@ -195,7 +195,7 @@
       container.innerHTML = data.communities.map(c => {
         const status = c.membership_status || "";
         const owner = c.owner_user_id === currentUser.id;
-        const action = status === "active" ? '<button class="btn btn-primary btn-small" type="button" data-community-open="' + escapeHtml(c.id) + '" data-community-name="' + escapeHtml(c.name) + '" data-community-description="' + escapeHtml(c.description || "") + '" data-community-rules="' + escapeHtml(c.rules || "") + '">Open community</button>' + (owner ? '<button class="btn btn-secondary btn-small" type="button" data-community-requests="' + escapeHtml(c.id) + '">Review requests</button>' : '<button class="btn btn-secondary btn-small" type="button" data-community-leave="' + escapeHtml(c.id) + '">Leave</button>')
+        const action = status === "active" ? '<button class="btn btn-primary btn-small" type="button" data-community-open="' + escapeHtml(c.id) + '" data-community-name="' + escapeHtml(c.name) + '" data-community-description="' + escapeHtml(c.description || "") + '" data-community-rules="' + escapeHtml(c.rules || "") + '" data-community-category="' + escapeHtml(c.category) + '" data-community-visibility="' + escapeHtml(c.visibility) + '" data-community-private-visibility="' + escapeHtml(c.private_visibility || "hidden") + '" data-community-role="' + escapeHtml(c.member_role || "member") + '">Open community</button>' + (owner ? '<button class="btn btn-secondary btn-small" type="button" data-community-requests="' + escapeHtml(c.id) + '">Review requests</button>' : '<button class="btn btn-secondary btn-small" type="button" data-community-leave="' + escapeHtml(c.id) + '">Leave</button>')
           : status === "pending" ? '<span class="project-status">Approval pending</span>'
           : '<button class="btn btn-primary btn-small" type="button" data-community-join="' + escapeHtml(c.id) + '">' + (c.visibility === "private" ? "Request to join" : "Join community") + '</button>';
         const visibilityLabel = c.visibility === "public" ? "Public" : (c.private_visibility === "discoverable" ? "Discoverable private" : "Hidden private");
@@ -214,7 +214,7 @@
     }catch(error){target.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';}
   }
 
-  async function openCommunityRoom(id,name,description,rules) {
+  async function openCommunityRoom(id,name,description,rules,category,visibility,privateVisibility,role) {
     activeCommunity=id; activeCommunityChannel=null;
     const room=$("#community-room");
     room.hidden=false;
@@ -223,6 +223,18 @@
     const rulesNode=$("#community-room-rules");
     rulesNode.textContent=rules||"No community rules have been published.";
     rulesNode.hidden=false;
+    const manager=["owner","admin"].includes(role);
+    $("#community-settings-form").hidden=!manager;
+    $("#community-channel-form").hidden=!manager;
+    $("#community-report-load").hidden=!["owner","admin","moderator"].includes(role);
+    const settings=$("#community-settings-form");
+    settings.elements.name.value=name||"";
+    settings.elements.category.value=category||"";
+    settings.elements.description.value=description||"";
+    settings.elements.visibility.value=visibility||"public";
+    settings.elements.privateVisibility.value=privateVisibility||"hidden";
+    settings.elements.rules.value=rules||"";
+    $("#community-report-list").hidden=true;
     $("#community-channel-list").textContent="Loading channels…";
     $("#community-post-feed").innerHTML='<div class="empty-state">Loading discussions…</div>';
     $("#community-member-list").innerHTML='<div class="empty-state">Loading members…</div>';
@@ -233,7 +245,7 @@
         request("/api/workspace/communities/"+encodeURIComponent(id)+"/members")
       ]);
       $("#community-channel-list").innerHTML=channels.channels.map(ch=>'<button class="btn btn-secondary btn-small" type="button" data-community-channel="'+escapeHtml(ch.id)+'" data-channel-name="'+escapeHtml(ch.name)+'">'+escapeHtml(ch.name)+'</button>').join("");
-      $("#community-member-list").innerHTML=members.members.map(m=>'<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials">'+escapeHtml(window.LINKUP_AVATAR.initials(m.display_name,m.username))+'</div><div><h3>'+escapeHtml(m.display_name)+'</h3><div class="member-meta">@'+escapeHtml(m.username)+' · '+escapeHtml(m.role)+'</div></div></div><p>'+escapeHtml(m.headline||"LINKUP member")+'</p></article>').join("");
+      $("#community-member-list").innerHTML=members.members.map(m=>'<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials">'+escapeHtml(window.LINKUP_AVATAR.initials(m.display_name,m.username))+'</div><div><h3>'+escapeHtml(m.display_name)+'</h3><div class="member-meta">@'+escapeHtml(m.username)+' · '+escapeHtml(m.role)+'</div></div></div><p>'+escapeHtml(m.headline||"LINKUP member")+'</p>'+((role==="owner"&&m.role!=="owner")?'<div class="card-actions"><select data-community-role-select="'+escapeHtml(m.user_id)+'"><option value="member" '+(m.role==="member"?"selected":"")+'>Member</option><option value="moderator" '+(m.role==="moderator"?"selected":"")+'>Moderator</option><option value="admin" '+(m.role==="admin"?"selected":"")+'>Administrator</option></select><button class="btn btn-secondary btn-small" type="button" data-community-role-save="'+escapeHtml(m.user_id)+'">Save role</button></div>':"")+((["owner","admin","moderator"].includes(role)&&m.role!=="owner"&&m.user_id!==currentUser.id)?'<div class="card-actions"><button class="btn btn-ghost btn-small" type="button" data-community-member-remove="'+escapeHtml(m.user_id)+'">Remove member</button></div>':"")+'</article>').join("");
       if(channels.channels.length){
         const first=channels.channels[0];
         activeCommunityChannel=first.id;
@@ -380,6 +392,29 @@
   });
 
 
+
+  $("#community-channel-form").addEventListener("submit",async event=>{
+    event.preventDefault();if(!activeCommunity)return;
+    const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{
+      const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/channels",{method:"POST",body:{name:form.elements.name.value,channelType:form.elements.channelType.value}});
+      alertMessage(result.message,"success");form.reset();
+      await openCommunityRoom(activeCommunity,$("#community-room-title").textContent,$("#community-room-description").textContent,$("#community-room-rules").textContent,$("#community-settings-form").elements.category.value,$("#community-settings-form").elements.visibility.value,$("#community-settings-form").elements.privateVisibility.value,"admin");
+    }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+  $("#community-settings-form").addEventListener("submit",async event=>{
+    event.preventDefault();if(!activeCommunity)return;
+    const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{
+      const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/settings",{method:"PATCH",body:{name:form.elements.name.value,category:form.elements.category.value,description:form.elements.description.value,visibility:form.elements.visibility.value,privateVisibility:form.elements.privateVisibility.value,rules:form.elements.rules.value}});
+      alertMessage(result.message,"success");
+      $("#community-room-title").textContent=result.community.name;
+      $("#community-room-description").textContent=result.community.description;
+      $("#community-room-rules").textContent=result.community.rules||"No community rules have been published.";
+      await loadCommunities($("#workspace-community-search").elements.q.value);
+    }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+
   $("#community-room-close").addEventListener("click",()=>{ $("#community-room").hidden=true; activeCommunity=null; activeCommunityChannel=null; });
   $("#community-post-form").addEventListener("submit",async event=>{
     event.preventDefault();
@@ -470,6 +505,10 @@
     const communityReplies = event.target.closest("[data-community-replies]");
     const communityInvitation = event.target.closest("[data-community-invitation]");
     const communityReport = event.target.closest("[data-community-report]");
+    const reportStatus = event.target.closest("[data-report-status]");
+    const communityRoleSave = event.target.closest("[data-community-role-save]");
+    const communityMemberRemove = event.target.closest("[data-community-member-remove]");
+    const communityReportLoad = event.target.closest("#community-report-load");
     const communityJoin = event.target.closest("[data-community-join]");
     const communityLeave = event.target.closest("[data-community-leave]");
     const communityRequests = event.target.closest("[data-community-requests]");
@@ -479,8 +518,27 @@
     const removeProject = event.target.closest("[data-project-delete]");
     const notificationRespond = event.target.closest("[data-notification-respond]");
     try {
-      if (communityOpen) {
-        await openCommunityRoom(communityOpen.dataset.communityOpen,communityOpen.dataset.communityName,communityOpen.dataset.communityDescription,communityOpen.dataset.communityRules);
+      if (reportStatus) {
+        const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/reports/"+encodeURIComponent(reportStatus.dataset.reportStatus),{method:"PATCH",body:{status:reportStatus.dataset.status}});
+        alertMessage(result.message,"success");
+        $("#community-report-load").click();
+      } else if (communityReportLoad) {
+        const data=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/reports");
+        const target=$("#community-report-list");target.hidden=false;
+        target.innerHTML=data.reports.length?data.reports.map(r=>'<article class="project-item"><div class="project-item-top"><strong>'+escapeHtml(r.reason)+'</strong><span class="project-status">'+escapeHtml(r.status)+'</span></div><p>'+escapeHtml(r.details||"No additional details.")+'</p><div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-report-status="'+escapeHtml(r.id)+'" data-status="reviewed">Mark reviewed</button><button class="btn btn-primary btn-small" type="button" data-report-status="'+escapeHtml(r.id)+'" data-status="resolved">Resolve</button><button class="btn btn-ghost btn-small" type="button" data-report-status="'+escapeHtml(r.id)+'" data-status="dismissed">Dismiss</button></div></article>').join(""):'<div class="empty-state">No reports have been submitted.</div>';
+      } else if (communityRoleSave) {
+        const userId=communityRoleSave.dataset.communityRoleSave;
+        const select=document.querySelector('[data-community-role-select="'+CSS.escape(userId)+'"]');
+        const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/members/"+encodeURIComponent(userId)+"/role",{method:"PATCH",body:{role:select.value}});
+        alertMessage(result.message,"success");
+        await openCommunityRoom(activeCommunity,$("#community-room-title").textContent,$("#community-room-description").textContent,$("#community-room-rules").textContent,$("#community-settings-form").elements.category.value,$("#community-settings-form").elements.visibility.value,$("#community-settings-form").elements.privateVisibility.value,"owner");
+      } else if (communityMemberRemove) {
+        if(!window.confirm("Remove this member from the community?")) return;
+        const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/members/"+encodeURIComponent(communityMemberRemove.dataset.communityMemberRemove),{method:"DELETE",body:{}});
+        alertMessage(result.message,"success");
+        await openCommunityRoom(activeCommunity,$("#community-room-title").textContent,$("#community-room-description").textContent,$("#community-room-rules").textContent,$("#community-settings-form").elements.category.value,$("#community-settings-form").elements.visibility.value,$("#community-settings-form").elements.privateVisibility.value,"owner");
+      } else if (communityOpen) {
+        await openCommunityRoom(communityOpen.dataset.communityOpen,communityOpen.dataset.communityName,communityOpen.dataset.communityDescription,communityOpen.dataset.communityRules,communityOpen.dataset.communityCategory,communityOpen.dataset.communityVisibility,communityOpen.dataset.communityPrivateVisibility,communityOpen.dataset.communityRole);
       } else if (communityChannel) {
         activeCommunityChannel=communityChannel.dataset.communityChannel;
         $("#community-post-channel-label").textContent="Posting in "+communityChannel.dataset.channelName;
