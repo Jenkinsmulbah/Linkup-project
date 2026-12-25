@@ -68,6 +68,10 @@
         } else {
           throw new Error("Unknown form action.");
         }
+        if (action === "register") {
+          window.location.replace("workspace.html");
+          return;
+        }
         message(result.message || "Request completed.", "success");
         if (action !== "password-reset-confirm") form.reset();
       } catch (error) {
