@@ -52,7 +52,7 @@
    <p>${esc(p.description||"The project owner has not added a detailed description yet.")}</p>
    <div class="skill-list">${skills.map(skill=>`<span class="skill">${esc(skill)}</span>`).join("")}</div>
    <div class="card-foot"><span>${esc(owner)}${location?" · "+esc(location):""}</span><span>${esc(new Date(p.created_at).toLocaleDateString())}</span></div>
-   <a class="btn btn-primary btn-small live-project-action" href="login.html">Sign in to connect</a>
+   <div class="card-actions"><a class="text-link" href="project.html?id=${encodeURIComponent(p.id)}">View project preview →</a><a class="btn btn-primary btn-small live-project-action" href="login.html">Sign in to connect</a></div>
   </div></article>`;
  };
  // Homepage project preview.
