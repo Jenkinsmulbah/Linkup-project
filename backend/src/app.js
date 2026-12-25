@@ -192,6 +192,25 @@ app.get("/api/public/people/:id", asyncRoute(async (req, res) => {
   res.json({ profile: result.rows[0] });
 }));
 
+app.get("/api/public/communities", asyncRoute(async (req, res) => {
+  const q = String(req.query.q || "").trim().slice(0, 80);
+  const category = String(req.query.category || "").trim().slice(0, 50);
+  const result = await pool.query(
+    `SELECT c.id, c.name, c.description, c.category, c.created_at,
+      (SELECT count(*)::int FROM linkup.community_members cm
+       WHERE cm.community_id = c.id AND cm.membership_status = 'active') AS member_count
+     FROM linkup.communities c
+     WHERE c.visibility = 'public' AND c.status = 'active'
+       AND ($1 = '' OR concat_ws(' ', c.name, c.description, c.category) ILIKE '%' || $1 || '%')
+       AND ($2 = '' OR c.category ILIKE '%' || $2 || '%')
+     ORDER BY member_count DESC, c.created_at DESC
+     LIMIT 60`,
+    [q, category]
+  );
+  res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+  res.json({ communities: result.rows });
+}));
+
 app.get("/api/health", asyncRoute(async (_req, res) => {
   await pool.query("SELECT 1");
   res.json({ status: "ok", service: "linkup-auth-api", database: "connected" });
