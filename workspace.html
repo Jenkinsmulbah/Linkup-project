@@ -28,18 +28,24 @@
 
   <main id="workspace-main" class="workspace-shell">
     <aside class="workspace-sidebar" aria-label="Workspace navigation">
-      <div class="workspace-sidebar-label">WORKSPACE</div>
-      <button class="workspace-nav active" type="button" data-view="home"><span>⌂</span> Overview</button>
-      <button class="workspace-nav" type="button" data-view="profile"><span>◉</span> My profile</button>
-      <button class="workspace-nav" type="button" data-view="discover"><span>⌕</span> Discover people</button>
-      <button class="workspace-nav" type="button" data-view="discover-projects"><span>▤</span> Discover projects</button>
-      <button class="workspace-nav" type="button" data-view="projects"><span>▦</span> My projects</button>
-      <button class="workspace-nav" type="button" data-view="communities"><span>◎</span> Communities</button>
-      <button class="workspace-nav" type="button" data-view="connections"><span>↗</span> Connections</button>
-      <button class="workspace-nav" type="button" data-view="notifications"><span>◌</span> Notifications <span class="nav-count" id="notification-count" hidden>0</span></button>
-      <button class="workspace-nav" type="button" data-view="settings"><span>⚙</span> Account settings</button>
+      <div class="workspace-sidebar-label">YOUR WORKSPACE</div>
+      <div class="workspace-nav-primary" aria-label="Main navigation">
+        <button class="workspace-nav active" type="button" data-view="home"><span>⌂</span><b>Home</b></button>
+        <button class="workspace-nav" type="button" data-view="discover"><span>⌕</span><b>Discover</b></button>
+        <button class="workspace-nav" type="button" data-view="projects"><span>▦</span><b>Projects</b></button>
+        <button class="workspace-nav" type="button" data-view="communities"><span>◎</span><b>Communities</b></button>
+        <button class="workspace-nav" type="button" data-view="notifications"><span>◌</span><b>Activity</b><span class="nav-count" id="notification-count" hidden>0</span></button>
+        <button class="workspace-nav mobile-more-toggle" type="button" aria-expanded="false" aria-controls="workspace-more-nav"><span>•••</span><b>More</b></button>
+      </div>
+      <div class="workspace-nav-secondary" id="workspace-more-nav" aria-label="More navigation">
+        <div class="workspace-sidebar-label">MORE</div>
+        <button class="workspace-nav" type="button" data-view="profile"><span>◉</span><b>My profile</b></button>
+        <button class="workspace-nav" type="button" data-view="discover-projects"><span>▤</span><b>Discover projects</b></button>
+        <button class="workspace-nav" type="button" data-view="connections"><span>↗</span><b>Connections</b></button>
+        <button class="workspace-nav" type="button" data-view="settings"><span>⚙</span><b>Settings</b></button>
+      </div>
       <div class="sidebar-bottom">
-        <div class="sidebar-purpose"><strong>Meet. Connect. Build.</strong><span>Make your next connection count.</span></div>
+        <div class="sidebar-purpose"><strong>Meet. Connect. Build.</strong><span>Ideas move further together.</span></div>
         <a href="privacy-policy.html">Privacy</a>
         <a href="terms-and-conditions.html">Terms</a>
       </div>
