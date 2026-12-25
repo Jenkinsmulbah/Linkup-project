@@ -264,7 +264,7 @@
     target.innerHTML='<div class="empty-state">Loading discussions…</div>';
     try{
       const data=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/posts?channelId="+encodeURIComponent(channelId));
-      target.innerHTML=data.posts.length?data.posts.map(p=>'<article class="project-item"><div class="project-item-top"><div><h3>'+escapeHtml(p.title)+'</h3><div class="member-meta">'+escapeHtml(p.author_name)+' · '+new Date(p.created_at).toLocaleString()+' · '+(p.post_type==="announcement"?"Announcement":"Discussion")+'</div></div><span class="project-status">'+(p.is_pinned?"Pinned":Number(p.reply_count)+" replies")+'</span></div><p>'+escapeHtml(p.body)+'</p><div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-community-replies="'+escapeHtml(p.id)+'">View / reply</button><button class="btn btn-ghost btn-small" type="button" data-community-report="'+escapeHtml(p.id)+'">Report</button></div><div data-community-reply-list="'+escapeHtml(p.id)+'" hidden></div></article>').join(""):'<div class="empty-state">No discussions in this channel yet. Start the first one.</div>';
+      target.innerHTML=data.posts.length?data.posts.map(p=>'<article class="project-item"><div class="project-item-top"><div><h3>'+escapeHtml(p.title)+'</h3><div class="member-meta">'+escapeHtml(p.author_name)+' · '+new Date(p.created_at).toLocaleString()+' · '+(p.post_type==="announcement"?"Announcement":"Discussion")+'</div></div><span class="project-status">'+(p.is_pinned?"Pinned":Number(p.reply_count)+" replies")+(p.is_locked?" · Locked":"")+'</span></div><p>'+escapeHtml(p.body)+'</p><div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-community-replies="'+escapeHtml(p.id)+'">View / reply</button><button class="btn btn-ghost btn-small" type="button" data-community-report="'+escapeHtml(p.id)+'">Report</button>'+((["owner","admin","moderator"].includes(activeCommunityRole))?'<button class="btn btn-ghost btn-small" type="button" data-community-moderate="'+escapeHtml(p.id)+'" data-moderation="pin" data-value="'+(!p.is_pinned)+'">'+(p.is_pinned?"Unpin":"Pin")+'</button><button class="btn btn-ghost btn-small" type="button" data-community-moderate="'+escapeHtml(p.id)+'" data-moderation="lock" data-value="'+(!p.is_locked)+'">'+(p.is_locked?"Unlock":"Lock")+'</button><button class="btn btn-ghost btn-small" type="button" data-community-moderate="'+escapeHtml(p.id)+'" data-moderation="remove">Remove</button>':'')+'</div><div data-community-reply-list="'+escapeHtml(p.id)+'" hidden></div></article>').join(""):'<div class="empty-state">No discussions in this channel yet. Start the first one.</div>';
     }catch(error){target.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';}
   }
 
@@ -506,6 +506,7 @@
     const communityReplies = event.target.closest("[data-community-replies]");
     const communityInvitation = event.target.closest("[data-community-invitation]");
     const communityReport = event.target.closest("[data-community-report]");
+    const communityModerate = event.target.closest("[data-community-moderate]");
     const reportStatus = event.target.closest("[data-report-status]");
     const communityRoleSave = event.target.closest("[data-community-role-save]");
     const communityMemberRemove = event.target.closest("[data-community-member-remove]");
@@ -552,6 +553,17 @@
         alertMessage(result.message,"success");
         await loadCommunityInvitations();
         await loadCommunities($("#workspace-community-search").elements.q.value);
+      } else if (communityModerate) {
+        const postId=communityModerate.dataset.communityModerate,action=communityModerate.dataset.moderation;
+        let body={};
+        if(action==="remove"){
+          if(!window.confirm("Remove this post from the community?")) return;
+          body={remove:true};
+        }else if(action==="pin") body={pinned:communityModerate.dataset.value==="true"};
+        else if(action==="lock") body={locked:communityModerate.dataset.value==="true"};
+        const result=await request("/api/workspace/community-posts/"+encodeURIComponent(postId)+"/moderation",{method:"PATCH",body});
+        alertMessage(result.message,"success");
+        if(activeCommunityChannel) await loadCommunityPosts(activeCommunityChannel);
       } else if (communityReport) {
         const reason=window.prompt("Why are you reporting this post? Enter spam, harassment, hate, misinformation, inappropriate, or other.");
         if(!reason) return;
