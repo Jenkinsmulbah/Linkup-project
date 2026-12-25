@@ -6,6 +6,8 @@
   let csrfToken = "";
   let currentUser = null;
   let profile = null;
+  let activeCommunity = null;
+  let activeCommunityChannel = null;
 
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
@@ -53,7 +55,7 @@
   function switchView(name) {
     $$("[data-workspace-view]").forEach(section => { section.hidden = section.dataset.workspaceView !== name; });
     $$(".workspace-nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
-    const loaders = { profile: loadProfile, communities: loadCommunities, discover: loadDiscover, "discover-projects": loadDiscoverProjects, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
+    const loaders = { profile: loadProfile, communities: () => { loadCommunities(); loadCommunityInvitations(); }, discover: loadDiscover, "discover-projects": loadDiscoverProjects, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
     if (loaders[name]) loaders[name]();
   }
 
@@ -193,13 +195,72 @@
       container.innerHTML = data.communities.map(c => {
         const status = c.membership_status || "";
         const owner = c.owner_user_id === currentUser.id;
-        const action = owner ? '<span class="project-status">Owner</span><button class="btn btn-secondary btn-small" type="button" data-community-requests="' + escapeHtml(c.id) + '">Review requests</button>'
-          : status === "active" ? '<button class="btn btn-secondary btn-small" type="button" data-community-leave="' + escapeHtml(c.id) + '">Leave</button>'
+        const action = status === "active" ? '<button class="btn btn-primary btn-small" type="button" data-community-open="' + escapeHtml(c.id) + '" data-community-name="' + escapeHtml(c.name) + '" data-community-description="' + escapeHtml(c.description || "") + '" data-community-rules="' + escapeHtml(c.rules || "") + '">Open community</button>' + (owner ? '<button class="btn btn-secondary btn-small" type="button" data-community-requests="' + escapeHtml(c.id) + '">Review requests</button>' : '<button class="btn btn-secondary btn-small" type="button" data-community-leave="' + escapeHtml(c.id) + '">Leave</button>')
           : status === "pending" ? '<span class="project-status">Approval pending</span>'
           : '<button class="btn btn-primary btn-small" type="button" data-community-join="' + escapeHtml(c.id) + '">' + (c.visibility === "private" ? "Request to join" : "Join community") + '</button>';
-        return '<article class="member-card"><div class="project-item-top"><div><h3>' + escapeHtml(c.name) + '</h3><div class="member-meta">' + escapeHtml(c.category) + ' · ' + Number(c.member_count) + ' members</div></div><span class="project-status">' + escapeHtml(c.visibility) + '</span></div><p>' + escapeHtml(c.description || "No description provided.") + '</p><div class="card-actions">' + action + '</div><div data-community-request-list="' + escapeHtml(c.id) + '" hidden></div></article>';
+        const visibilityLabel = c.visibility === "public" ? "Public" : (c.private_visibility === "discoverable" ? "Discoverable private" : "Hidden private");
+        return '<article class="member-card"><div class="project-item-top"><div><h3>' + escapeHtml(c.name) + '</h3><div class="member-meta">' + escapeHtml(c.category) + ' · ' + Number(c.member_count) + ' members</div></div><span class="project-status">' + visibilityLabel + '</span></div><p>' + escapeHtml(c.description || "No description provided.") + '</p><div class="card-actions">' + action + '</div><div data-community-request-list="' + escapeHtml(c.id) + '" hidden></div></article>';
       }).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + '</div>'; }
+  }
+
+
+  async function loadCommunityInvitations() {
+    const target=$("#community-invitation-list");
+    if(!target) return;
+    try{
+      const data=await request("/api/workspace/community-invitations");
+      target.innerHTML=data.invitations.length?data.invitations.map(i=>'<article class="notification-item"><div class="notification-top"><h3>'+escapeHtml(i.name)+'</h3><span class="notification-time">'+new Date(i.created_at).toLocaleString()+'</span></div><p>'+escapeHtml(i.description||"You have been invited to this community.")+'</p><div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-community-invitation="'+escapeHtml(i.id)+'" data-status="accepted">Accept invitation</button><button class="btn btn-secondary btn-small" type="button" data-community-invitation="'+escapeHtml(i.id)+'" data-status="declined">Decline</button></div></article>').join(""):'<div class="empty-state">No pending community invitations.</div>';
+    }catch(error){target.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';}
+  }
+
+  async function openCommunityRoom(id,name,description,rules) {
+    activeCommunity=id; activeCommunityChannel=null;
+    const room=$("#community-room");
+    room.hidden=false;
+    $("#community-room-title").textContent=name||"Community";
+    $("#community-room-description").textContent=description||"";
+    const rulesNode=$("#community-room-rules");
+    rulesNode.textContent=rules||"No community rules have been published.";
+    rulesNode.hidden=false;
+    $("#community-channel-list").textContent="Loading channels…";
+    $("#community-post-feed").innerHTML='<div class="empty-state">Loading discussions…</div>';
+    $("#community-member-list").innerHTML='<div class="empty-state">Loading members…</div>';
+    room.scrollIntoView({behavior:"smooth",block:"start"});
+    try{
+      const [channels,members]=await Promise.all([
+        request("/api/workspace/communities/"+encodeURIComponent(id)+"/channels"),
+        request("/api/workspace/communities/"+encodeURIComponent(id)+"/members")
+      ]);
+      $("#community-channel-list").innerHTML=channels.channels.map(ch=>'<button class="btn btn-secondary btn-small" type="button" data-community-channel="'+escapeHtml(ch.id)+'" data-channel-name="'+escapeHtml(ch.name)+'">'+escapeHtml(ch.name)+'</button>').join("");
+      $("#community-member-list").innerHTML=members.members.map(m=>'<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials">'+escapeHtml(window.LINKUP_AVATAR.initials(m.display_name,m.username))+'</div><div><h3>'+escapeHtml(m.display_name)+'</h3><div class="member-meta">@'+escapeHtml(m.username)+' · '+escapeHtml(m.role)+'</div></div></div><p>'+escapeHtml(m.headline||"LINKUP member")+'</p></article>').join("");
+      if(channels.channels.length){
+        const first=channels.channels[0];
+        activeCommunityChannel=first.id;
+        $("#community-post-channel-label").textContent="Posting in "+first.name;
+        await loadCommunityPosts(first.id);
+      }else{
+        $("#community-post-feed").innerHTML='<div class="empty-state">No channels have been created yet.</div>';
+      }
+    }catch(error){alertMessage(error.message,"error");}
+  }
+
+  async function loadCommunityPosts(channelId) {
+    if(!activeCommunity) return;
+    const target=$("#community-post-feed");
+    target.innerHTML='<div class="empty-state">Loading discussions…</div>';
+    try{
+      const data=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/posts?channelId="+encodeURIComponent(channelId));
+      target.innerHTML=data.posts.length?data.posts.map(p=>'<article class="project-item"><div class="project-item-top"><div><h3>'+escapeHtml(p.title)+'</h3><div class="member-meta">'+escapeHtml(p.author_name)+' · '+new Date(p.created_at).toLocaleString()+' · '+(p.post_type==="announcement"?"Announcement":"Discussion")+'</div></div><span class="project-status">'+(p.is_pinned?"Pinned":Number(p.reply_count)+" replies")+'</span></div><p>'+escapeHtml(p.body)+'</p><div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-community-replies="'+escapeHtml(p.id)+'">View / reply</button><button class="btn btn-ghost btn-small" type="button" data-community-report="'+escapeHtml(p.id)+'">Report</button></div><div data-community-reply-list="'+escapeHtml(p.id)+'" hidden></div></article>').join(""):'<div class="empty-state">No discussions in this channel yet. Start the first one.</div>';
+    }catch(error){target.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';}
+  }
+
+  async function loadCommunityReplies(postId) {
+    const target=document.querySelector('[data-community-reply-list="'+CSS.escape(postId)+'"]');
+    if(!target) return;
+    const data=await request("/api/workspace/community-posts/"+encodeURIComponent(postId)+"/replies");
+    target.hidden=false;
+    target.innerHTML=(data.replies.length?data.replies.map(r=>'<div class="project-item"><strong>'+escapeHtml(r.author_name)+'</strong><p>'+escapeHtml(r.body)+'</p><span class="member-meta">'+new Date(r.created_at).toLocaleString()+'</span></div>').join(""):'<p class="member-meta">No replies yet.</p>')+'<form class="search-bar" data-community-reply-form="'+escapeHtml(postId)+'"><input name="body" maxlength="5000" required placeholder="Write a reply"><button class="btn btn-primary btn-small" type="submit">Reply</button></form>';
   }
 
   async function loadConnections() {
@@ -307,13 +368,48 @@
         name: form.elements.name.value,
         category: form.elements.category.value,
         description: form.elements.description.value,
-        visibility: form.elements.visibility.value
+        visibility: form.elements.visibility.value,
+        privateVisibility: form.elements.privateVisibility.value,
+        rules: form.elements.rules.value
       }});
       form.reset();
       alertMessage(result.message, "success");
       await loadCommunities();
     } catch (error) { alertMessage(error.message, "error"); }
     finally { button.disabled = false; }
+  });
+
+
+  $("#community-room-close").addEventListener("click",()=>{ $("#community-room").hidden=true; activeCommunity=null; activeCommunityChannel=null; });
+  $("#community-post-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!activeCommunity||!activeCommunityChannel){alertMessage("Open a community channel before publishing.","info");return;}
+    const form=event.currentTarget,button=form.querySelector('button[type="submit"]');
+    button.disabled=true;
+    try{
+      const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/posts",{method:"POST",body:{channelId:activeCommunityChannel,title:form.elements.title.value,body:form.elements.body.value}});
+      form.reset();alertMessage(result.message,"success");await loadCommunityPosts(activeCommunityChannel);
+    }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+  $("#community-invite-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!activeCommunity){alertMessage("Open a community before inviting someone.","info");return;}
+    const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{
+      const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/invitations",{method:"POST",body:{username:form.elements.username.value}});
+      form.reset();alertMessage(result.message,"success");
+    }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+  document.addEventListener("submit",async event=>{
+    const form=event.target.closest("[data-community-reply-form]");
+    if(!form)return;
+    event.preventDefault();
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{
+      const postId=form.dataset.communityReplyForm;
+      const result=await request("/api/workspace/community-posts/"+encodeURIComponent(postId)+"/replies",{method:"POST",body:{body:form.elements.body.value}});
+      alertMessage(result.message,"success");await loadCommunityReplies(postId);
+    }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
   $("#project-form").addEventListener("submit", async event => {
@@ -369,6 +465,11 @@
 
   document.addEventListener("click", async event => {
     const connect = event.target.closest("[data-connect]");
+    const communityOpen = event.target.closest("[data-community-open]");
+    const communityChannel = event.target.closest("[data-community-channel]");
+    const communityReplies = event.target.closest("[data-community-replies]");
+    const communityInvitation = event.target.closest("[data-community-invitation]");
+    const communityReport = event.target.closest("[data-community-report]");
     const communityJoin = event.target.closest("[data-community-join]");
     const communityLeave = event.target.closest("[data-community-leave]");
     const communityRequests = event.target.closest("[data-community-requests]");
@@ -378,7 +479,29 @@
     const removeProject = event.target.closest("[data-project-delete]");
     const notificationRespond = event.target.closest("[data-notification-respond]");
     try {
-      if (communityRequests) {
+      if (communityOpen) {
+        await openCommunityRoom(communityOpen.dataset.communityOpen,communityOpen.dataset.communityName,communityOpen.dataset.communityDescription,communityOpen.dataset.communityRules);
+      } else if (communityChannel) {
+        activeCommunityChannel=communityChannel.dataset.communityChannel;
+        $("#community-post-channel-label").textContent="Posting in "+communityChannel.dataset.channelName;
+        await loadCommunityPosts(activeCommunityChannel);
+      } else if (communityReplies) {
+        await loadCommunityReplies(communityReplies.dataset.communityReplies);
+      } else if (communityInvitation) {
+        communityInvitation.disabled=true;
+        const result=await request("/api/workspace/community-invitations/"+encodeURIComponent(communityInvitation.dataset.communityInvitation)+"/respond",{method:"POST",body:{status:communityInvitation.dataset.status}});
+        alertMessage(result.message,"success");
+        await loadCommunityInvitations();
+        await loadCommunities($("#workspace-community-search").elements.q.value);
+      } else if (communityReport) {
+        const reason=window.prompt("Why are you reporting this post? Enter spam, harassment, hate, misinformation, inappropriate, or other.");
+        if(!reason) return;
+        const normalized=reason.trim().toLowerCase();
+        if(!["spam","harassment","hate","misinformation","inappropriate","other"].includes(normalized)) throw new Error("Choose one of the listed report reasons.");
+        const details=window.prompt("Additional details (optional).")||"";
+        const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/reports",{method:"POST",body:{postId:communityReport.dataset.communityReport,reason:normalized,details}});
+        alertMessage(result.message,"success");
+      } else if (communityRequests) {
         communityRequests.disabled = true;
         const id = communityRequests.dataset.communityRequests;
         const target = document.querySelector('[data-community-request-list="' + CSS.escape(id) + '"]');
