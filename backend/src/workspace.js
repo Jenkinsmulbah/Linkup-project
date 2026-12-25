@@ -305,7 +305,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.get("/communities", asyncRoute(async (req, res) => {
     const q = String(req.query.q || "").trim().slice(0, 80);
     const result = await pool.query(
-      `SELECT c.id, c.owner_user_id, c.name, c.description, c.category, c.visibility, c.private_visibility, c.rules, c.created_at,
+      `SELECT c.id, c.owner_user_id, c.name, c.description, c.category, c.visibility, c.private_visibility, CASE WHEN cm.membership_status = 'active' THEN c.rules ELSE '' END AS rules, c.created_at,
         COALESCE(cm.membership_status, '') AS membership_status,
         COALESCE(cm.role, '') AS member_role,
         (SELECT count(*)::int FROM linkup.community_members active_members
