@@ -196,7 +196,8 @@
       container.innerHTML = data.communities.map(c => {
         const status = c.membership_status || "";
         const owner = c.owner_user_id === currentUser.id;
-        const action = status === "active" ? '<button class="btn btn-primary btn-small" type="button" data-community-open="' + escapeHtml(c.id) + '" data-community-name="' + escapeHtml(c.name) + '" data-community-description="' + escapeHtml(c.description || "") + '" data-community-rules="' + escapeHtml(c.rules || "") + '" data-community-category="' + escapeHtml(c.category) + '" data-community-visibility="' + escapeHtml(c.visibility) + '" data-community-private-visibility="' + escapeHtml(c.private_visibility || "hidden") + '" data-community-role="' + escapeHtml(c.member_role || "member") + '">Open community</button>' + (owner ? '<button class="btn btn-secondary btn-small" type="button" data-community-requests="' + escapeHtml(c.id) + '">Review requests</button>' : '<button class="btn btn-secondary btn-small" type="button" data-community-leave="' + escapeHtml(c.id) + '">Leave</button>')
+        const manager = owner || c.member_role === "admin";
+        const action = status === "active" ? '<button class="btn btn-primary btn-small" type="button" data-community-open="' + escapeHtml(c.id) + '" data-community-name="' + escapeHtml(c.name) + '" data-community-description="' + escapeHtml(c.description || "") + '" data-community-rules="' + escapeHtml(c.rules || "") + '" data-community-category="' + escapeHtml(c.category) + '" data-community-visibility="' + escapeHtml(c.visibility) + '" data-community-private-visibility="' + escapeHtml(c.private_visibility || "hidden") + '" data-community-role="' + escapeHtml(c.member_role || "member") + '">Open community</button>' + (manager ? '<button class="btn btn-secondary btn-small" type="button" data-community-requests="' + escapeHtml(c.id) + '">Review requests</button>' : '') + (!owner ? '<button class="btn btn-secondary btn-small" type="button" data-community-leave="' + escapeHtml(c.id) + '">Leave</button>' : '')
           : status === "pending" ? '<span class="project-status">Approval pending</span>'
           : '<button class="btn btn-primary btn-small" type="button" data-community-join="' + escapeHtml(c.id) + '">' + (c.visibility === "private" ? "Request to join" : "Join community") + '</button>';
         const visibilityLabel = c.visibility === "public" ? "Public" : (c.private_visibility === "discoverable" ? "Discoverable private" : "Hidden private");
@@ -227,6 +228,7 @@
     const manager=["owner","admin"].includes(role);
     $("#community-settings-form").hidden=!manager;
     $("#community-channel-form").hidden=!manager;
+    $("#community-invite-form").hidden=!manager;
     $("#community-report-load").hidden=!["owner","admin","moderator"].includes(role);
     const settings=$("#community-settings-form");
     settings.elements.name.value=name||"";
