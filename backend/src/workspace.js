@@ -703,6 +703,10 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
       const post=await pool.query("SELECT 1 FROM linkup.community_posts WHERE id=$1 AND community_id=$2",[parsed.data.postId,id.data]);
       if(!post.rowCount) return res.status(404).json({error:"That post does not belong to this community."});
     }
+    if(parsed.data.reportedUserId){
+      const reportedMember=await pool.query("SELECT 1 FROM linkup.community_members WHERE community_id=$1 AND user_id=$2 AND membership_status='active'",[id.data,parsed.data.reportedUserId]);
+      if(!reportedMember.rowCount) return res.status(404).json({error:"That person is not an active member of this community."});
+    }
     const result=await pool.query(
       `INSERT INTO linkup.community_reports(community_id,reporter_user_id,post_id,reported_user_id,reason,details)
        VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
