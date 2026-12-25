@@ -132,13 +132,39 @@
             <label>Community name<input name="name" maxlength="80" minlength="2" required placeholder="e.g. Linux and Systems Administration"></label>
             <label>Category<input name="category" maxlength="50" minlength="2" required placeholder="e.g. Technology"></label>
             <label class="full-field">Description<textarea name="description" maxlength="600" rows="3" placeholder="What brings members together, and what can they do here?"></textarea></label>
-            <label>Privacy<select name="visibility"><option value="public">Public — anyone can discover and join</option><option value="private">Private — members need owner approval</option></select></label>
+            <label>Privacy<select name="visibility"><option value="public">Public — anyone can discover and join</option><option value="private">Private — approval or invitation required</option></select></label>
+            <label>Private community visibility<select name="privateVisibility"><option value="hidden">Hidden — invitation only</option><option value="discoverable">Discoverable — members can request access</option></select><span class="field-hint">This setting applies only when Privacy is Private.</span></label>
+            <label class="full-field">Community rules<textarea name="rules" maxlength="4000" rows="3" placeholder="Set expectations for respectful, constructive participation."></textarea></label>
           </div>
           <div class="form-footer"><span class="field-hint">You become the owner and first member.</span><button class="btn btn-primary" type="submit">Create community</button></div>
         </form>
         <div class="section-subhead"><h2>Discover and manage communities</h2><span class="field-hint">Public communities and your private memberships</span></div>
         <form id="workspace-community-search" class="search-bar"><input name="q" maxlength="80" placeholder="Search communities, topics or fields"><button class="btn btn-primary" type="submit">Search</button></form>
         <div id="workspace-community-results" class="member-grid"><div class="empty-state">Loading communities…</div></div>
+        <article id="community-room" class="workspace-panel" hidden>
+          <div class="workspace-heading"><div><span class="eyebrow">COMMUNITY SPACE</span><h2 id="community-room-title">Community</h2><p id="community-room-description"></p></div><button class="btn btn-secondary btn-small" type="button" id="community-room-close">Close</button></div>
+          <div id="community-room-rules" class="notice" hidden></div>
+          <div class="section-subhead"><h3>Channels</h3><span class="field-hint">Discussions and official announcements</span></div>
+          <div id="community-channel-list" class="card-actions"></div>
+          <div class="section-subhead"><h3>Start a discussion</h3></div>
+          <form id="community-post-form" class="workspace-form">
+            <label>Title<input name="title" maxlength="160" minlength="3" required placeholder="What would you like to discuss?"></label>
+            <label>Message<textarea name="body" maxlength="10000" rows="4" required placeholder="Share context, questions or useful information."></textarea></label>
+            <div class="form-footer"><span id="community-post-channel-label" class="field-hint">Choose a channel first.</span><button class="btn btn-primary" type="submit">Publish post</button></div>
+          </form>
+          <div class="section-subhead"><h3>Community discussions</h3></div>
+          <div id="community-post-feed" class="project-list"><div class="empty-state">Choose a channel to view discussions.</div></div>
+          <div class="section-subhead"><h3>Member directory</h3></div>
+          <div id="community-member-list" class="member-grid"></div>
+          <form id="community-invite-form" class="search-bar">
+            <input name="username" maxlength="30" required placeholder="LINKUP username to invite">
+            <button class="btn btn-secondary" type="submit">Invite member</button>
+          </form>
+        </article>
+        <article class="workspace-panel">
+          <div class="section-subhead"><h2>Community invitations</h2></div>
+          <div id="community-invitation-list"><div class="empty-state">Loading invitations…</div></div>
+        </article>
       </section>
 
       <section data-workspace-view="connections" hidden>
