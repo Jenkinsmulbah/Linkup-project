@@ -99,7 +99,7 @@
   const memberCard=p=>{
    const location=[p.city,p.country].filter(Boolean).join(", ");
    const tags=[...(p.skills||[]),...(p.interests||[])].slice(0,7);
-   const initial=esc((p.display_name||p.username||"L").trim().charAt(0).toUpperCase());
+   const initial=esc(window.LINKUP_AVATAR.initials(p.display_name,p.username));
    return '<article class="person-card"><div class="person-top"><div class="avatar avatar-initials" aria-hidden="true">'+initial+'</div><div><h3>'+esc(p.display_name||p.username)+'</h3><div class="role">@'+esc(p.username)+(location?' · '+esc(location):'')+'</div></div></div><p>'+esc(p.headline||"LINKUP member")+'</p><p>'+esc(p.bio||"This member has not added an introduction yet.")+'</p><div class="skill-list">'+tags.map(t=>'<span class="skill">'+esc(t)+'</span>').join("")+'</div><div class="card-foot"><span>'+(p.open_to_collaborate?"Open to collaboration":"Not currently open to collaboration")+'</span><a class="text-link" href="profile.html?id='+encodeURIComponent(p.user_id)+'">View profile →</a></div></article>';
   };
   const render=()=>{
