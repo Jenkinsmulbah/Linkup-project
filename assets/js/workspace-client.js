@@ -8,6 +8,7 @@
   let profile = null;
   let activeCommunity = null;
   let activeCommunityChannel = null;
+  let activeCommunityRole = "member";
 
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
@@ -215,7 +216,7 @@
   }
 
   async function openCommunityRoom(id,name,description,rules,category,visibility,privateVisibility,role) {
-    activeCommunity=id; activeCommunityChannel=null;
+    activeCommunity=id; activeCommunityChannel=null; activeCommunityRole=role||"member";
     const room=$("#community-room");
     room.hidden=false;
     $("#community-room-title").textContent=name||"Community";
@@ -399,7 +400,7 @@
     try{
       const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/channels",{method:"POST",body:{name:form.elements.name.value,channelType:form.elements.channelType.value}});
       alertMessage(result.message,"success");form.reset();
-      await openCommunityRoom(activeCommunity,$("#community-room-title").textContent,$("#community-room-description").textContent,$("#community-room-rules").textContent,$("#community-settings-form").elements.category.value,$("#community-settings-form").elements.visibility.value,$("#community-settings-form").elements.privateVisibility.value,"admin");
+      await openCommunityRoom(activeCommunity,$("#community-room-title").textContent,$("#community-room-description").textContent,$("#community-room-rules").textContent,$("#community-settings-form").elements.category.value,$("#community-settings-form").elements.visibility.value,$("#community-settings-form").elements.privateVisibility.value,activeCommunityRole);
     }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
   $("#community-settings-form").addEventListener("submit",async event=>{
@@ -531,7 +532,7 @@
         const select=document.querySelector('[data-community-role-select="'+CSS.escape(userId)+'"]');
         const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/members/"+encodeURIComponent(userId)+"/role",{method:"PATCH",body:{role:select.value}});
         alertMessage(result.message,"success");
-        await openCommunityRoom(activeCommunity,$("#community-room-title").textContent,$("#community-room-description").textContent,$("#community-room-rules").textContent,$("#community-settings-form").elements.category.value,$("#community-settings-form").elements.visibility.value,$("#community-settings-form").elements.privateVisibility.value,"owner");
+        await openCommunityRoom(activeCommunity,$("#community-room-title").textContent,$("#community-room-description").textContent,$("#community-room-rules").textContent,$("#community-settings-form").elements.category.value,$("#community-settings-form").elements.visibility.value,$("#community-settings-form").elements.privateVisibility.value,activeCommunityRole);
       } else if (communityMemberRemove) {
         if(!window.confirm("Remove this member from the community?")) return;
         const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/members/"+encodeURIComponent(communityMemberRemove.dataset.communityMemberRemove),{method:"DELETE",body:{}});
