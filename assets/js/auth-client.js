@@ -33,7 +33,12 @@
       body: options.body ? JSON.stringify(options.body) : undefined
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+    if (!response.ok) {
+      const details = Array.isArray(data.details)
+        ? data.details.map((item) => item.field ? `${item.field}: ${item.message}` : item.message).join("; ")
+        : "";
+      throw new Error(details ? `${data.error || "The request could not be completed."} ${details}` : (data.error || "The request could not be completed."));
+    }
     return data;
   }
 
@@ -99,7 +104,6 @@
       }
     });
   }
-  });
 
   const tokenInput = $('input[name="token"]');
   if (tokenInput) tokenInput.value = new URLSearchParams(location.search).get("token") || "";
