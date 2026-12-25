@@ -144,7 +144,28 @@
   if(clear)clear.addEventListener("click",()=>{search.value="";cat.value="";load();});
   load();
  }
- const cg=$("[data-community-grid]");if(cg)cg.innerHTML=data.communities.map(communityCard).join("");
+ // Public community directory.
+ const communityGrid=$("[data-community-grid]");
+ if(communityGrid){
+  const search=$("[data-community-search]"),category=$("[data-community-category]"),count=$("[data-community-count]"),empty=$("[data-community-empty]");
+  let rows=[];
+  const render=()=>{
+   const q=(search.value||"").toLowerCase().trim(),cat=(category.value||"").toLowerCase();
+   const filtered=rows.filter(c=>(!cat||String(c.category).toLowerCase()===cat)&&(!q||[c.name,c.description,c.category].join(" ").toLowerCase().includes(q)));
+   communityGrid.innerHTML=filtered.map(c=>`<article class="community-card"><div class="card-body"><div class="card-meta"><span class="sample-label">${esc(c.category)}</span><span class="inline-note">${Number(c.member_count)} members</span></div><h3>${esc(c.name)}</h3><p>${esc(c.description||"This community has not added a description yet.")}</p><div class="card-foot"><span>Public community</span><a class="text-link" href="login.html?next=workspace">Log in to join →</a></div></div></article>`).join("");
+   count.textContent=filtered.length+" public "+(filtered.length===1?"community":"communities");
+   empty.style.display=filtered.length?"none":"block";
+  };
+  const load=()=>{
+   if(!apiBaseUrl){empty.style.display="block";return;}
+   communityGrid.innerHTML='<div class="empty-state">Loading public communities…</div>';empty.style.display="none";
+   fetch(apiBaseUrl+"/api/public/communities",{headers:{Accept:"application/json"},credentials:"omit"})
+    .then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Could not load communities.");return Array.isArray(d.communities)?d.communities:[];})
+    .then(data=>{rows=data;render();})
+    .catch(error=>{communityGrid.innerHTML="";empty.style.display="block";empty.querySelector("h3").textContent="Communities are temporarily unavailable";empty.querySelector("p").textContent=error.message;});
+  };
+  search.addEventListener("input",render);category.addEventListener("change",render);load();
+ }
  // Live public project preview. Only public fields from the public API are rendered here.
  const title=$("[data-detail-title]");
  if(title){
