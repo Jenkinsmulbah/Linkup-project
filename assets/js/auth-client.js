@@ -99,17 +99,6 @@
       }
     });
   }
-
-  document.querySelectorAll("[data-password-toggle]").forEach((toggle) => {
-    const wrapper = toggle.closest(".password-input-wrap");
-    const passwordField = wrapper?.querySelector('input[name="password"]');
-    if (!passwordField) return;
-    toggle.addEventListener("click", () => {
-      const reveal = passwordField.type === "password";
-      passwordField.type = reveal ? "text" : "password";
-      toggle.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
-      toggle.setAttribute("aria-pressed", String(reveal));
-    });
   });
 
   const tokenInput = $('input[name="token"]');
