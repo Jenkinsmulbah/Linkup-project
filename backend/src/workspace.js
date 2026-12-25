@@ -303,7 +303,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.get("/communities", asyncRoute(async (req, res) => {
     const q = String(req.query.q || "").trim().slice(0, 80);
     const result = await pool.query(
-      `SELECT c.id, c.name, c.description, c.category, c.visibility, c.created_at,
+      `SELECT c.id, c.owner_user_id, c.name, c.description, c.category, c.visibility, c.created_at,
         COALESCE(cm.membership_status, '') AS membership_status,
         (SELECT count(*)::int FROM linkup.community_members active_members
          WHERE active_members.community_id = c.id AND active_members.membership_status = 'active') AS member_count
@@ -392,6 +392,61 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
         membership_status: membershipStatus,
         message: membershipStatus === "pending" ? "Your request was sent to the community owner." : "You joined the community."
       });
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch (_) {}
+      throw error;
+    } finally { client.release(); }
+  }));
+
+  router.get("/communities/:id/requests", asyncRoute(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    if (!id.success) return res.status(400).json({ error: "Invalid community." });
+    const access = await pool.query(
+      "SELECT 1 FROM linkup.community_members WHERE community_id = $1 AND user_id = $2 AND role IN ('owner','admin') AND membership_status = 'active'",
+      [id.data, req.auth.user_id]
+    );
+    if (!access.rowCount) return res.status(403).json({ error: "Only community owners and administrators can review requests." });
+    const result = await pool.query(
+      `SELECT cm.user_id, cm.joined_at AS requested_at, u.username,
+        COALESCE(mp.display_name, u.username) AS display_name,
+        COALESCE(mp.headline, '') AS headline
+       FROM linkup.community_members cm
+       JOIN linkup.users u ON u.id = cm.user_id
+       LEFT JOIN linkup.member_profiles mp ON mp.user_id = cm.user_id
+       WHERE cm.community_id = $1 AND cm.membership_status = 'pending'
+       ORDER BY cm.joined_at ASC LIMIT 100`,
+      [id.data]
+    );
+    res.json({ requests: result.rows });
+  }));
+
+  router.post("/communities/:id/requests/:userId/respond", asyncRoute(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    const userId = z.string().uuid().safeParse(req.params.userId);
+    const parsed = z.object({ status: z.enum(["accepted", "declined"]) }).strict().safeParse(req.body);
+    if (!id.success || !userId.success || !parsed.success) return res.status(400).json({ error: "Invalid community request response." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const access = await client.query(
+        "SELECT 1 FROM linkup.community_members WHERE community_id = $1 AND user_id = $2 AND role IN ('owner','admin') AND membership_status = 'active' FOR UPDATE",
+        [id.data, req.auth.user_id]
+      );
+      if (!access.rowCount) { await client.query("ROLLBACK"); return res.status(403).json({ error: "Only community owners and administrators can review requests." }); }
+      const updated = await client.query(
+        "UPDATE linkup.community_members SET membership_status = $1, joined_at = CASE WHEN $1 = 'active' THEN now() ELSE joined_at END WHERE community_id = $2 AND user_id = $3 AND membership_status = 'pending' RETURNING user_id",
+        [parsed.data.status === "accepted" ? "active" : "removed", id.data, userId.data]
+      );
+      if (!updated.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "That pending request could not be found." }); }
+      await client.query(
+        `INSERT INTO linkup.notifications (user_id, actor_user_id, notification_type, title, body, resource_id)
+         VALUES ($1,$2,'community_join_response',$3,$4,$5)`,
+        [userId.data, req.auth.user_id, parsed.data.status === "accepted" ? "Community request approved" : "Community request declined",
+         parsed.data.status === "accepted" ? "Your request to join the community was approved." : "Your request to join the community was declined.", id.data]
+      );
+      await audit(client, { actorUserId: req.auth.user_id, subjectUserId: userId.data, eventType: "workspace.community_join_request_responded", req, metadata: { community_id: id.data, status: parsed.data.status } });
+      await client.query("COMMIT");
+      res.json({ message: parsed.data.status === "accepted" ? "Member approved." : "Request declined." });
     } catch (error) {
       try { await client.query("ROLLBACK"); } catch (_) {}
       throw error;
