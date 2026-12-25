@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "linkup-shell-v5";
+const CACHE_NAME = "linkup-shell-v6";
 const APP_SHELL = [
   "index.html",
   "about.html",
