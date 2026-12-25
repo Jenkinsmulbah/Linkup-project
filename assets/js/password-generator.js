@@ -58,7 +58,7 @@
 
     const password = generatePassword();
     field.value = password;
-    field.type = "text";
+    field.type = "password";
     field.dispatchEvent(new Event("input", { bubbles: true }));
     field.dispatchEvent(new Event("change", { bubbles: true }));
 
