@@ -313,7 +313,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
        WHERE c.status = 'active'
          AND (c.visibility = 'public' OR cm.membership_status IN ('active','pending'))
          AND ($2 = '' OR concat_ws(' ', c.name, c.description, c.category) ILIKE '%' || $2 || '%')
-       ORDER BY (cm.membership_status = 'active') DESC, c.created_at DESC
+       ORDER BY COALESCE(cm.membership_status = 'active', false) DESC, c.created_at DESC
        LIMIT 60`,
       [req.auth.user_id, q]
     );
