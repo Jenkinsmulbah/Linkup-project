@@ -537,3 +537,14 @@
 .content-destination-row>span:last-child{font-size:1.3rem;color:var(--muted)}
 .content-row-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--surface-2);color:var(--blue);font-size:.9rem;font-weight:800}
 @media(max-width:720px){.workspace-quick-access-secondary{grid-template-columns:1fr}.content-group-heading{align-items:flex-start;flex-direction:column;gap:4px}.content-destination-panel,.content-empty-panel{padding:20px}.content-destination-row{padding:13px;gap:10px}}
+
+
+/* Project and profile editors live on dedicated screens, launched by compact icon controls. */
+.workspace-action-heading{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.workspace-action-heading>div{min-width:0}
+.content-create-launch{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--blue);cursor:pointer;box-shadow:var(--shadow-sm);transition:background .18s,border-color .18s,transform .18s}
+.content-create-launch:hover,.content-create-launch:focus-visible{background:var(--blue-soft);border-color:var(--blue);transform:translateY(-1px);outline:none}
+.content-create-launch svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.content-back-link{display:block;margin:0 0 12px;padding:5px 0;border:0;background:transparent;color:var(--blue);font:inherit;font-size:.82rem;font-weight:750;cursor:pointer}
+.profile-edit-prompt{max-width:760px;min-height:190px}
+@media(max-width:720px){.workspace-action-heading{align-items:center}.content-create-launch{width:44px;height:44px;flex-basis:44px}.profile-edit-prompt{padding:20px}}
