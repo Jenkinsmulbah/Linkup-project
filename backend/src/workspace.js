@@ -66,7 +66,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
           (SELECT count(*)::int FROM linkup.projects WHERE owner_user_id = $1) AS projects,
           (SELECT count(*)::int FROM linkup.connections WHERE status = 'accepted' AND (requester_user_id = $1 OR addressee_user_id = $1)) AS connections,
           (SELECT count(*)::int FROM linkup.connections WHERE status = 'pending' AND addressee_user_id = $1) AS incoming_requests,
-          (SELECT count(*)::int FROM linkup.notifications WHERE user_id = $1 AND read_at IS NULL) AS unread_notifications`,
+          (SELECT count(*)::int FROM linkup.notifications WHERE user_id = $1 AND read_at IS NULL AND notification_type <> 'direct_message') AS unread_notifications`,
         [req.auth.user_id]
       )
     ]);
@@ -107,9 +107,17 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const q = String(req.query.q || "").trim().slice(0, 80);
     const result = await pool.query(
       `SELECT mp.user_id, mp.display_name, mp.headline, mp.bio, mp.city, mp.country,
-        mp.skills, mp.interests, mp.goals, mp.open_to_collaborate, u.username
+        mp.skills, mp.interests, mp.goals, mp.open_to_collaborate, u.username,
+        connection.id AS connection_id, connection.status AS connection_status,
+        connection.requester_user_id AS connection_requester_id
        FROM linkup.member_profiles mp
        JOIN linkup.users u ON u.id = mp.user_id
+       LEFT JOIN LATERAL (
+         SELECT c.id,c.status,c.requester_user_id FROM linkup.connections c
+         WHERE (c.requester_user_id=$1 AND c.addressee_user_id=u.id)
+            OR (c.requester_user_id=u.id AND c.addressee_user_id=$1)
+         ORDER BY c.created_at DESC LIMIT 1
+       ) connection ON true
        WHERE mp.discoverable = true AND u.status = 'active' AND u.id <> $1
          AND ($2 = '' OR concat_ws(' ', mp.display_name, mp.headline, mp.bio, mp.city, mp.country,
            array_to_string(mp.skills, ' '), array_to_string(mp.interests, ' '), array_to_string(mp.goals, ' '))
@@ -271,10 +279,17 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     );
     if (!updated.rowCount) return res.status(404).json({ error: "That pending request could not be found." });
     if (parsed.data.status === "accepted") {
+      const requesterId = updated.rows[0].requester_user_id;
+      await pool.query(
+        `INSERT INTO linkup.message_conversations(participant_one_id,participant_two_id)
+         VALUES(LEAST($1::uuid,$2::uuid),GREATEST($1::uuid,$2::uuid))
+         ON CONFLICT(participant_one_id,participant_two_id) DO NOTHING`,
+        [requesterId, req.auth.user_id]
+      );
       await pool.query(
         `INSERT INTO linkup.notifications (user_id, actor_user_id, notification_type, title, body, resource_id)
          VALUES ($1,$2,'connection_accepted','Connection accepted','Your connection request was accepted.', $3)`,
-        [updated.rows[0].requester_user_id, req.auth.user_id, id.data]
+        [requesterId, req.auth.user_id, id.data]
       );
     }
     await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: updated.rows[0].requester_user_id, eventType: "workspace.connection_responded", req, metadata: { status: parsed.data.status } });
@@ -284,7 +299,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.get("/notifications", asyncRoute(async (req, res) => {
     const result = await pool.query(
       `SELECT id, notification_type, title, body, resource_id, read_at, created_at
-       FROM linkup.notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
+       FROM linkup.notifications WHERE user_id = $1 AND notification_type <> 'direct_message' ORDER BY created_at DESC LIMIT 50`,
       [req.auth.user_id]
     );
     res.json({ notifications: result.rows });

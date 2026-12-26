@@ -48,6 +48,15 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
   }));
 
   router.get("/conversations", asyncRoute(async (req, res) => {
+    // Backfill a direct-message thread for every accepted connection.
+    await pool.query(
+      `INSERT INTO linkup.message_conversations(participant_one_id,participant_two_id)
+       SELECT LEAST(c.requester_user_id,c.addressee_user_id),GREATEST(c.requester_user_id,c.addressee_user_id)
+       FROM linkup.connections c
+       WHERE c.status='accepted' AND (c.requester_user_id=$1 OR c.addressee_user_id=$1)
+       ON CONFLICT(participant_one_id,participant_two_id) DO NOTHING`,
+      [req.auth.user_id]
+    );
     const result = await pool.query(
       `SELECT c.id,
         other_user.id AS user_id, other_user.username,
@@ -70,7 +79,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
          SELECT count(*) AS count FROM linkup.messages m
          WHERE m.conversation_id=c.id
            AND m.sender_user_id<>$1
-           AND m.created_at > CASE WHEN c.participant_one_id=$1 THEN c.participant_one_read_at ELSE c.participant_two_read_at END
+           AND m.created_at > COALESCE(CASE WHEN c.participant_one_id=$1 THEN c.participant_one_read_at ELSE c.participant_two_read_at END,c.created_at)
            AND m.deleted_at IS NULL
        ) unread ON true
        WHERE (c.participant_one_id=$1 OR c.participant_two_id=$1)
