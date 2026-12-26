@@ -8,7 +8,7 @@
   <title>Member Workspace | LINKUP</title>
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
-  <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-15">
+  <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-16">
 </head>
 <body class="workspace-body">
   <a class="skip-link" href="#workspace-main">Skip to workspace</a>
@@ -86,6 +86,19 @@
             <span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span>
             <span class="quick-link-copy"><strong>Activity</strong><small><span id="stat-unread">—</span> unread updates</small></span><span class="quick-link-arrow" aria-hidden="true">›</span>
           </a>
+        </div>
+        <div class="workspace-content-groups">
+          <div class="content-group-heading"><span class="eyebrow">MEMBER CONTENT</span><span>Created and shared by LINKUP members</span></div>
+          <div class="workspace-quick-access workspace-quick-access-secondary">
+            <a class="workspace-quick-link" href="#discussions" data-go-view="discussions"><span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.8A2.5 2.5 0 0 1 4 13.5z"/><path d="M8 8h8M8 12h5"/></svg></span><span class="quick-link-copy"><strong>Discussions</strong><small>Conversations in communities</small></span><span class="quick-link-arrow" aria-hidden="true">›</span></a>
+            <a class="workspace-quick-link" href="#resources" data-go-view="resources"><span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5v14M8 7h8M8 11h8M8 15h5"/></svg></span><span class="quick-link-copy"><strong>Resources</strong><small>Shared materials and references</small></span><span class="quick-link-arrow" aria-hidden="true">›</span></a>
+          </div>
+          <div class="content-group-heading platform-content-heading"><span class="eyebrow">OFFICIAL LINKUP CONTENT</span><span>Information maintained by the platform</span></div>
+          <div class="workspace-quick-access workspace-quick-access-secondary">
+            <a class="workspace-quick-link" href="#announcements" data-go-view="announcements"><span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11v2a2 2 0 0 0 2 2h2l10 5V4L7 9H5a2 2 0 0 0-2 2Z"/><path d="m7 15 2 6h4l-2-4M20 9a4 4 0 0 1 0 6"/></svg></span><span class="quick-link-copy"><strong>Announcements</strong><small>Official platform updates</small></span><span class="quick-link-arrow" aria-hidden="true">›</span></a>
+            <a class="workspace-quick-link" href="#guides" data-go-view="guides"><span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5v14M8 7h8M8 11h8M8 15h6"/></svg></span><span class="quick-link-copy"><strong>Guides &amp; Help</strong><small>How LINKUP works and support</small></span><span class="quick-link-arrow" aria-hidden="true">›</span></a>
+            <a class="workspace-quick-link" href="#policies" data-go-view="policies"><span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg></span><span class="quick-link-copy"><strong>Policies</strong><small>Privacy and terms</small></span><span class="quick-link-arrow" aria-hidden="true">›</span></a>
+          </div>
         </div>
         <div class="profile-completion-link">
           <span class="profile-completion-icon" aria-hidden="true">✓</span>
@@ -256,6 +269,38 @@
         </article>
       </section>
 
+      <section data-workspace-view="discussions" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">MEMBER CONTENT</span><h1>Discussions.</h1><p>Join conversations, exchange ideas and work through questions with members inside communities.</p></div></div>
+        <div class="content-destination-panel"><span class="content-destination-icon"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.8A2.5 2.5 0 0 1 4 13.5z"/><path d="M8 8h8M8 12h5"/></svg></span><h2>Community discussions</h2><p>Discussions are organized inside community channels. Open a community to read posts, start a discussion or reply to members.</p><button class="btn btn-primary" type="button" data-go-view="communities">Open communities</button></div>
+      </section>
+
+      <section data-workspace-view="resources" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">MEMBER CONTENT</span><h1>Shared resources.</h1><p>A place for members to organize useful learning materials, documents, links and references.</p></div></div>
+        <div class="content-empty-panel"><span class="content-destination-icon"><svg viewBox="0 0 24 24"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5v14M8 7h8M8 11h8M8 15h5"/></svg></span><h2>No shared resources yet</h2><p>The resource library screen is ready. Resource publishing, file storage and access permissions still need to be connected before members can add or share materials.</p></div>
+      </section>
+
+      <section data-workspace-view="announcements" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">OFFICIAL LINKUP CONTENT</span><h1>Announcements.</h1><p>Important updates published by LINKUP administrators.</p></div></div>
+        <div class="content-empty-panel"><span class="content-destination-icon"><svg viewBox="0 0 24 24"><path d="M3 11v2a2 2 0 0 0 2 2h2l10 5V4L7 9H5a2 2 0 0 0-2 2Z"/><path d="m7 15 2 6h4l-2-4M20 9a4 4 0 0 1 0 6"/></svg></span><h2>No official announcements</h2><p>When LINKUP publishes an official update, it will appear here. Publishing controls will be restricted to authorized platform administrators.</p></div>
+      </section>
+
+      <section data-workspace-view="guides" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">OFFICIAL LINKUP CONTENT</span><h1>Guides &amp; Help.</h1><p>Learn how LINKUP works and understand the tools available in your workspace.</p></div></div>
+        <div class="content-link-list">
+          <a class="content-destination-row" href="how-it-works.html"><span class="content-row-icon">↗</span><span><strong>How LINKUP works</strong><small>Understand how to discover people, connect and collaborate.</small></span><span>›</span></a>
+          <a class="content-destination-row" href="about.html"><span class="content-row-icon">↗</span><span><strong>About LINKUP</strong><small>Learn about the platform and its purpose.</small></span><span>›</span></a>
+          <a class="content-destination-row" href="developer.html"><span class="content-row-icon">↗</span><span><strong>Developer information</strong><small>Platform development information and project notes.</small></span><span>›</span></a>
+        </div>
+      </section>
+
+      <section data-workspace-view="policies" hidden>
+        <div class="workspace-heading"><div><span class="eyebrow">OFFICIAL LINKUP CONTENT</span><h1>Policies.</h1><p>Review the rules and documents that explain how LINKUP operates and handles information.</p></div></div>
+        <div class="content-link-list">
+          <a class="content-destination-row" href="privacy-policy.html"><span class="content-row-icon">↗</span><span><strong>Privacy policy</strong><small>How account and profile information is handled.</small></span><span>›</span></a>
+          <a class="content-destination-row" href="terms-and-conditions.html"><span class="content-row-icon">↗</span><span><strong>Terms and conditions</strong><small>The conditions for using LINKUP.</small></span><span>›</span></a>
+        </div>
+      </section>
+
       <section data-workspace-view="connections" hidden>
         <div class="workspace-heading"><div><span class="eyebrow">YOUR NETWORK</span><h1>Connections.</h1><p>Manage incoming requests and the people you have connected with.</p></div></div>
         <div id="connection-results" class="member-grid"><div class="empty-state">Loading connections…</div></div>
@@ -291,6 +336,6 @@
 
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-14"></script>
+  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-16"></script>
 </body>
 </html>
