@@ -57,17 +57,55 @@
   }
 
   function switchView(name) {
-    $("[data-workspace-view]").forEach(section => { section.hidden = section.dataset.workspaceView !== name; });
-    $(".workspace-nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
+    const sections = $("[data-workspace-view]");
+    const destination = sections.find(section => section.dataset.workspaceView === name);
+    if (!destination) {
+      console.error("LINKUP navigation target does not exist:", name);
+      alertMessage("That LINKUP screen is currently unavailable. Please refresh and try again.", "error");
+      return false;
+    }
+
+    // Use the multi-element selector helper ($), not the single-element
+    // helper ($). The previous implementation called forEach on querySelector's
+    // single Element result, throwing a TypeError on every screen change.
+    sections.forEach(section => {
+      section.hidden = section === destination ? false : true;
+    });
+
+    $(".workspace-nav[data-view]").forEach(button => {
+      const active = button.dataset.view === name;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+
     const sidebar = $(".workspace-sidebar");
     if (sidebar) sidebar.classList.remove("more-open");
     const moreToggle = $(".mobile-more-toggle");
     if (moreToggle) moreToggle.setAttribute("aria-expanded", "false");
-    const loaders = { profile: loadProfile, "edit-profile": loadProfile, communities: () => { loadCommunities(); loadCommunityInvitations(); }, discover: loadDiscover, "discover-projects": loadDiscoverProjects, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
-    if (loaders[name]) loaders[name]();
-    // Each screen starts at its heading instead of inheriting the previous
-    // screen's document scroll position.
+
+    const loaders = {
+      profile: loadProfile,
+      "edit-profile": loadProfile,
+      communities: () => { loadCommunities(); loadCommunityInvitations(); },
+      discover: loadDiscover,
+      "discover-projects": loadDiscoverProjects,
+      projects: loadProjects,
+      connections: loadConnections,
+      notifications: loadNotifications,
+      settings: loadSettings
+    };
+    if (loaders[name]) {
+      Promise.resolve().then(loaders[name]).catch(error => {
+        console.error("LINKUP screen loader failed:", name, error);
+        alertMessage("This screen could not load. Please try again.", "error");
+      });
+    }
+
+    // Reset both document and any active screen scroller.
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    destination.scrollTop = 0;
+    return true;
   }
 
   function profileProgress(p) {
