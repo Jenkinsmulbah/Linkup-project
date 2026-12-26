@@ -95,9 +95,19 @@
     loadRecentNotifications();
   }
 
-  function loadSettings() {
+  async function loadSettings() {
     $("#account-username").textContent = currentUser.username || "—";
     $("#account-email").textContent = currentUser.email || "—";
+    try {
+      const state = await request("/api/auth/mfa/status");
+      $("#mfa-status-text").textContent = state.enabled
+        ? "Authenticator-based MFA is enabled."
+        : (state.required ? "MFA is required before privileged administration tools can be used." : "MFA is currently disabled. You can enable it to protect this account.");
+      $("#mfa-enroll-form").hidden = state.enabled;
+      $("#mfa-disable-form").hidden = !state.enabled;
+    } catch (error) {
+      $("#mfa-status-text").textContent = error.message || "Could not load MFA status.";
+    }
   }
 
   async function loadProfile() {
@@ -850,6 +860,53 @@
         await refreshOverview();
       }
     } catch (error) { alertMessage(error.message, "error"); }
+  });
+
+  $("#mfa-enroll-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await request("/api/auth/mfa/enroll", { method: "POST", body: { currentPassword: form.elements.currentPassword.value } });
+      $("#mfa-setup-secret").textContent = result.secret;
+      $("#mfa-setup-uri").textContent = result.otpauthUri;
+      $("#mfa-setup-panel").hidden = false;
+      alertMessage(result.message, "success");
+    } catch (error) { alertMessage(error.message, "error"); }
+    finally { button.disabled = false; }
+  });
+
+  $("#mfa-confirm-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await request("/api/auth/mfa/confirm", { method: "POST", body: { code: form.elements.code.value } });
+      $("#mfa-recovery-codes").textContent = result.recoveryCodes.join("\\n");
+      $("#mfa-recovery-panel").hidden = false;
+      $("#mfa-setup-panel").hidden = true;
+      form.reset();
+      alertMessage(result.message, "success");
+      await loadSettings();
+    } catch (error) { alertMessage(error.message, "error"); }
+    finally { button.disabled = false; }
+  });
+
+  $("#mfa-disable-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await request("/api/auth/mfa/disable", { method: "POST", body: { currentPassword: form.elements.currentPassword.value, code: form.elements.code.value } });
+      form.reset();
+      $("#mfa-recovery-panel").hidden = true;
+      alertMessage(result.message, "success");
+      await loadSettings();
+    } catch (error) { alertMessage(error.message, "error"); }
+    finally { button.disabled = false; }
   });
 
   $("#password-form").addEventListener("submit", async event => {
