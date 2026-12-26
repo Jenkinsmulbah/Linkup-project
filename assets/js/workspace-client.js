@@ -259,7 +259,7 @@
       container.innerHTML = data.projects.map(p => `
         <article class="project-item">
           <div class="project-item-top">
-            <div><h3>${escapeHtml(p.title)}</h3><div class="member-meta">${escapeHtml(p.summary || "No summary added")}</div></div>
+            <div><h3 data-project-space-name="${escapeHtml(p.id)}">${escapeHtml(p.title)}</h3><div class="member-meta">${escapeHtml(p.summary || "No summary added")}</div></div>
             <span class="project-status">${escapeHtml(String(p.status).replace("_", " "))}</span>
           </div>
           <p>${escapeHtml(p.description || "No project description yet.")}</p>
