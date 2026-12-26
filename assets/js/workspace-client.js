@@ -419,7 +419,7 @@
       const data=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/members/"+encodeURIComponent(userId)+"/profile");
       const p=data.profile||{};
       const name=p.display_name||p.username||"LINKUP member";
-      const initials=name.split(/\\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toUpperCase()||"M";
+      const initials=name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toUpperCase()||"M";
       $("#member-profile-name").textContent=name;
       $("#member-profile-display-name").textContent=name;
       $("#member-profile-avatar").textContent=initials;
