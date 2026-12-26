@@ -376,3 +376,14 @@
  .community-room-header{min-height:70px;padding:10px;gap:7px}.community-room-identity{gap:7px}.community-back-button{width:32px;height:32px;flex-basis:32px}.community-room-avatar{width:36px;height:36px;flex-basis:36px;border-radius:11px}.community-room-avatar svg{width:21px;height:21px}.community-room-title-wrap h2{font-size:.95rem}.community-room-title-wrap p{font-size:.68rem;max-width:38vw}.community-room-actions{gap:5px}.community-room-actions>.community-member-count{display:none}.community-menu-trigger{width:36px;height:36px}
  .community-channel-bar{padding:10px;display:block}.community-channel-heading{display:flex;justify-content:space-between;margin-bottom:8px}.community-room-layout{display:flex;flex-direction:column;min-height:0}.community-discussion-column{padding:13px 10px}.community-members-column{border-left:0;border-top:1px solid var(--line);padding:13px 10px}.community-member-list{max-height:300px;grid-template-columns:repeat(2,minmax(0,1fr))}.community-member-list .member-card{min-width:0}.community-composer{padding:10px}.community-composer textarea{min-height:62px}.community-tool-panel{padding:12px 10px}#community-invite-form{flex-wrap:wrap}#community-invite-form label{flex-basis:100%}
 }
+
+/* Keep the moderation loader accessible to script but represented by the menu item */
+#community-report-load{display:none!important}
+@media(min-width:721px){
+ #community-room.community-room{height:calc(100dvh - 110px);max-height:calc(100dvh - 110px);min-height:520px;overflow:hidden}
+ .community-discussion-column,.community-members-column{overflow-y:auto;overscroll-behavior:contain}
+}
+@media(max-width:720px){
+ #community-room.community-room{height:calc(100dvh - 150px);max-height:calc(100dvh - 150px);min-height:440px;overflow:hidden}
+ .community-room-layout{flex:1;overflow-y:auto;overscroll-behavior:contain}
+}
