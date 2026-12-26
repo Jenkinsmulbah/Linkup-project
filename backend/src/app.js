@@ -85,7 +85,7 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(254),
   password: z.string().min(1).max(128),
-  totpCode: z.string().regex(/^\\d{6}$/).optional()
+  totpCode: z.string().regex(/^(?:\\d{6}|[A-Fa-f0-9]{18})$/).optional()
 });
 const emailSchema = z.object({ email: z.string().trim().email().max(254) });
 const resetSchema = z.object({
@@ -385,11 +385,20 @@ app.post("/api/auth/login", authLimiter, asyncRoute(async (req, res) => {
   }
   const enrolledMfa = await pool.query("SELECT secret_ciphertext, secret_iv, secret_tag FROM linkup.user_mfa WHERE user_id = $1 AND enabled_at IS NOT NULL", [user.id]);
   if (enrolledMfa.rowCount) {
-    let validTotp = false;
-    try { validTotp = verifyTotp(decryptSecret(enrolledMfa.rows[0]), parsed.data.totpCode); } catch { validTotp = false; }
-    if (!validTotp) {
+    let validMfa = false;
+    const submittedMfa = String(parsed.data.totpCode || "").toUpperCase();
+    if (/^\\d{6}$/.test(submittedMfa)) {
+      try { validMfa = verifyTotp(decryptSecret(enrolledMfa.rows[0]), submittedMfa); } catch { validMfa = false; }
+    } else if (/^[A-F0-9]{18}$/.test(submittedMfa)) {
+      const recovery = await pool.query(
+        "UPDATE linkup.user_mfa_recovery_codes SET used_at = now() WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL RETURNING id",
+        [user.id, hashStoredToken(submittedMfa)]
+      );
+      validMfa = recovery.rowCount === 1;
+    }
+    if (!validMfa) {
       await audit(pool, { actorUserId: user.id, subjectUserId: user.id, eventType: "auth.login_mfa", outcome: "failure", req });
-      return res.status(401).json({ error: "A valid authenticator code is required.", code: "MFA_REQUIRED" });
+      return res.status(401).json({ error: "A valid authenticator or unused recovery code is required.", code: "MFA_REQUIRED" });
     }
   }
 
