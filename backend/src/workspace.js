@@ -304,6 +304,35 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   // Communities: public communities are discoverable; private communities require approval.
   router.get("/communities", asyncRoute(async (req, res) => {
     const q = String(req.query.q || "").trim().slice(0, 80);
+    const category = String(req.query.category || "").trim().slice(0, 50);
+    const visibility = ["public", "private"].includes(String(req.query.visibility || "")) ? String(req.query.visibility) : "";
+    const membership = ["joined", "pending", "not_joined"].includes(String(req.query.membership || "")) ? String(req.query.membership) : "";
+    const page = Math.max(1, Math.min(100000, Number.parseInt(req.query.page, 10) || 1));
+    const pageSize = Math.max(10, Math.min(40, Number.parseInt(req.query.pageSize, 10) || 24));
+    const offset = (page - 1) * pageSize;
+    const filters = `
+      c.status = 'active'
+      AND (c.visibility = 'public' OR c.private_visibility = 'discoverable' OR cm.membership_status IN ('active','pending'))
+      AND ($2 = '' OR concat_ws(' ', c.name, c.description, c.category) ILIKE '%' || $2 || '%')
+      AND ($3 = '' OR c.visibility = $3)
+      AND ($4 = '' OR c.category ILIKE '%' || $4 || '%')
+      AND ($5 = '' OR
+        ($5 = 'joined' AND cm.membership_status = 'active') OR
+        ($5 = 'pending' AND cm.membership_status = 'pending') OR
+        ($5 = 'not_joined' AND COALESCE(cm.membership_status, '') NOT IN ('active','pending')))
+    `;
+    const params = [req.auth.user_id, q, visibility, category, membership];
+    const count = await pool.query(
+      `SELECT count(*)::int AS total
+       FROM linkup.communities c
+       LEFT JOIN linkup.community_members cm
+         ON cm.community_id = c.id AND cm.user_id = $1
+       WHERE ${filters}`,
+      params
+    );
+    const total = count.rows[0].total;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const currentPage = Math.min(page, totalPages);
     const result = await pool.query(
       `SELECT c.id, c.owner_user_id, c.name, c.description, c.category, c.visibility, c.private_visibility, CASE WHEN cm.membership_status = 'active' THEN c.rules ELSE '' END AS rules, c.created_at,
         COALESCE(cm.membership_status, '') AS membership_status,
@@ -313,15 +342,13 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
        FROM linkup.communities c
        LEFT JOIN linkup.community_members cm
          ON cm.community_id = c.id AND cm.user_id = $1
-       WHERE c.status = 'active'
-         AND (c.visibility = 'public' OR c.private_visibility = 'discoverable' OR cm.membership_status IN ('active','pending'))
-         AND ($2 = '' OR concat_ws(' ', c.name, c.description, c.category) ILIKE '%' || $2 || '%')
-       ORDER BY COALESCE(cm.membership_status = 'active', false) DESC, c.created_at DESC
-       LIMIT 60`,
-      [req.auth.user_id, q]
+       WHERE ${filters}
+       ORDER BY COALESCE(cm.membership_status = 'active', false) DESC, c.created_at DESC, c.id
+       LIMIT $6 OFFSET $7`,
+      [...params, pageSize, (currentPage - 1) * pageSize]
     );
     res.set("Cache-Control", "no-store");
-    res.json({ communities: result.rows });
+    res.json({ communities: result.rows, pagination: { page: currentPage, pageSize, total, totalPages } });
   }));
 
   router.post("/communities", asyncRoute(async (req, res) => {
