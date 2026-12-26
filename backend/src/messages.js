@@ -270,6 +270,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
       [id.data, req.auth.user_id]
     );
     if (!result.rowCount) return res.status(404).json({ error: "Message not found or cannot be deleted." });
+    await pool.query("DELETE FROM linkup.message_attachments WHERE message_id=$1",[id.data]);
     res.json({ message: "Message deleted." });
   }));
 
