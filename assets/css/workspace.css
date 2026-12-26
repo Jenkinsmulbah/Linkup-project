@@ -390,3 +390,17 @@
 
 .community-member-list .community-member-name{padding:11px 12px;border-bottom:1px solid var(--line);color:var(--ink);font-size:.9rem;font-weight:600}
 .community-member-list .community-member-name:last-child{border-bottom:0}
+
+
+/* Community creation is opened from a dedicated, icon-led entry point. */
+.community-browse-heading{align-items:center;flex-direction:row!important}
+.community-create-launch{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--blue);cursor:pointer;box-shadow:var(--shadow-sm);transition:background .18s,border-color .18s,transform .18s}
+.community-create-launch:hover{background:var(--blue-soft);border-color:var(--blue);transform:translateY(-1px)}
+.community-create-launch svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.community-create-screen{max-width:900px;margin:0 auto}
+.community-create-screen-heading{margin:0 0 20px}
+.community-create-screen-heading h2{font-size:clamp(1.45rem,2.5vw,2rem);margin:14px 0 6px}
+.community-create-screen-heading p{margin:0;color:var(--muted);font-size:.9rem}
+.community-create-back{display:inline-flex;align-items:center;gap:8px;margin:0 0 18px;padding:8px 0;border:0;background:transparent;color:var(--blue);font:inherit;font-size:.84rem;font-weight:700;cursor:pointer}
+.community-create-back svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:720px){.community-browse-heading{flex-direction:row!important;align-items:center!important}.community-browse-heading>div{min-width:0}.community-create-launch{width:44px;height:44px;flex-basis:44px}.community-create-screen .workspace-panel{padding:17px}}
