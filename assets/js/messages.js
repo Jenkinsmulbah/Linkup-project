@@ -124,11 +124,16 @@
       const body = m.deleted_at ? "This message was deleted." : m.body;
       const time = new Date(m.created_at).toLocaleString([], { dateStyle:"medium", timeStyle:"short" });
       const attachmentUrl = m.attachment_id && !m.deleted_at ? apiBase+'/api/messages/attachments/'+encodeURIComponent(m.attachment_id) : "";
-      const attachment = attachmentUrl && String(m.attachment_type||"").startsWith("audio/")
+      const attachmentType = String(m.attachment_type||"").toLowerCase();
+      const isImage = ["image/jpeg","image/png","image/webp"].includes(attachmentType);
+      const inlineImageUrl = isImage ? attachmentUrl+"?inline=1" : "";
+      const attachment = attachmentUrl && attachmentType.startsWith("audio/")
         ? '<div class="message-voice-note" data-voice-player><audio preload="metadata" crossorigin="use-credentials" src="'+attachmentUrl+'?inline=1"></audio><button type="button" class="voice-play-button" data-voice-play aria-label="Play voice message">▶</button><div class="voice-player-main"><input class="voice-seek" data-voice-seek type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek voice message"><span class="voice-player-time" data-voice-time>0:00</span></div><button type="button" class="voice-speed-button" data-voice-speed>1×</button></div>'
-        : attachmentUrl
-          ? '<a class="message-attachment" href="'+attachmentUrl+'" target="_blank" rel="noopener noreferrer"><strong>'+escapeHtml(m.attachment_name||"Download attachment")+'</strong><small>'+Math.max(1,Math.round(Number(m.attachment_size||0)/1024))+' KB · Download file</small></a>'
-          : '<p>'+escapeHtml(body)+'</p>';
+        : inlineImageUrl
+          ? '<a class="message-image-attachment" href="'+inlineImageUrl+'" target="_blank" rel="noopener noreferrer" aria-label="Open image '+escapeHtml(m.attachment_name||"shared image")+'"><img src="'+inlineImageUrl+'" alt="'+escapeHtml(m.attachment_name||"Shared image")+'" loading="lazy" decoding="async"><small>'+escapeHtml(m.attachment_name||"Image")+'</small></a>'
+          : attachmentUrl
+            ? '<a class="message-attachment" href="'+attachmentUrl+'" target="_blank" rel="noopener noreferrer"><strong>'+escapeHtml(m.attachment_name||"Download attachment")+'</strong><small>'+Math.max(1,Math.round(Number(m.attachment_size||0)/1024))+' KB · Download file</small></a>'
+            : '<p>'+escapeHtml(body)+'</p>';
       return `<article class="message-bubble ${mine ? "mine" : ""}">
         <div class="message-author">${mine ? "You" : escapeHtml(m.sender_name)}</div>
         ${attachment}
