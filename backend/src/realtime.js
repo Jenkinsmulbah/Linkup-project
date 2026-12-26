@@ -119,7 +119,7 @@ function attachRealtime(server, { pool, allowedOrigins }) {
       return;
     }
     const existing=clients.get(userId);
-    if(existing&&existing.size>=5){socket.write("HTTP/1.1 429 Too Many Requests\\r\\nConnection: close\\r\\n\\r\\n");socket.destroy();return;}
+    if(existing&&existing.size>=5){socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");socket.destroy();return;}
     const accept = crypto.createHash("sha1").update(key + GUID).digest("base64");
     socket.write(
       "HTTP/1.1 101 Switching Protocols\r\n" +
