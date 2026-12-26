@@ -57,7 +57,7 @@
   }
 
   function switchView(name) {
-    const sections = $("[data-workspace-view]");
+    const sections = Array.from(document.querySelectorAll("[data-workspace-view]"));
     const destination = sections.find(section => section.dataset.workspaceView === name);
     if (!destination) {
       console.error("LINKUP navigation target does not exist:", name);
@@ -65,14 +65,9 @@
       return false;
     }
 
-    // Use the multi-element selector helper ($), not the single-element
-    // helper ($). The previous implementation called forEach on querySelector's
-    // single Element result, throwing a TypeError on every screen change.
-    sections.forEach(section => {
-      section.hidden = section === destination ? false : true;
-    });
-
-    $(".workspace-nav[data-view]").forEach(button => {
+    // querySelectorAll returns every matching section/navigation control.
+    sections.forEach(section => { section.hidden = section !== destination; });
+    Array.from(document.querySelectorAll(".workspace-nav[data-view]")).forEach(button => {
       const active = button.dataset.view === name;
       button.classList.toggle("active", active);
       if (active) button.setAttribute("aria-current", "page");
@@ -102,12 +97,10 @@
       });
     }
 
-    // Reset both document and any active screen scroller.
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
     destination.scrollTop = 0;
     return true;
   }
-
   function profileProgress(p) {
     const checks = [
       ["Display name", Boolean(p.display_name)],
