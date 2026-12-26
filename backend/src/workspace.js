@@ -145,7 +145,8 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const q = String(req.query.q || "").trim().slice(0, 80);
     const result = await pool.query(
       `SELECT p.id, p.owner_user_id, p.title, p.summary, p.description, p.status, p.skills_needed, p.created_at,
-        mp.display_name AS owner_name, mp.headline AS owner_headline
+        mp.display_name AS owner_name, mp.headline AS owner_headline,
+        (SELECT tm.membership_status FROM linkup.project_team_members tm WHERE tm.project_id=p.id AND tm.user_id=$1) AS membership_status
        FROM linkup.projects p
        JOIN linkup.users u ON u.id = p.owner_user_id AND u.status = 'active'
        LEFT JOIN linkup.member_profiles mp ON mp.user_id = p.owner_user_id
