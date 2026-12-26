@@ -263,10 +263,9 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
     userId = inserted.rows[0].id;
     registrationTimings.insertUserMs = Math.round(performance.now() - stageStartedAt);
     stageStartedAt = performance.now();
-    await client.query(
-      "INSERT INTO linkup.user_roles (user_id, role_id) SELECT $1, id FROM linkup.roles WHERE role_key = 'member'",
-      [userId]
-    );
+    // Public registration can assign only the fixed "member" role.
+    // The API role has no direct write permission on user_roles.
+    await client.query("SELECT linkup.assign_member_role($1)", [userId]);
     registrationTimings.assignRoleMs = Math.round(performance.now() - stageStartedAt);
     stageStartedAt = performance.now();
     await client.query(
