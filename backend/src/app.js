@@ -85,7 +85,7 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(254),
   password: z.string().min(1).max(128),
-  totpCode: z.string().regex(/^(?:\\d{6}|[A-Fa-f0-9]{18})$/).optional()
+  totpCode: z.string().regex(/^(?:\d{6}|[A-Fa-f0-9]{18})$/).optional()
 });
 const emailSchema = z.object({ email: z.string().trim().email().max(254) });
 const resetSchema = z.object({
@@ -387,7 +387,7 @@ app.post("/api/auth/login", authLimiter, asyncRoute(async (req, res) => {
   if (enrolledMfa.rowCount) {
     let validMfa = false;
     const submittedMfa = String(parsed.data.totpCode || "").toUpperCase();
-    if (/^\\d{6}$/.test(submittedMfa)) {
+    if (/^\d{6}$/.test(submittedMfa)) {
       try { validMfa = verifyTotp(decryptSecret(enrolledMfa.rows[0]), submittedMfa); } catch { validMfa = false; }
     } else if (/^[A-F0-9]{18}$/.test(submittedMfa)) {
       const recovery = await pool.query(
