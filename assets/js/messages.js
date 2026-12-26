@@ -88,6 +88,7 @@
     $("#active-contact-name").textContent = name;
     $("#active-contact-meta").textContent = c ? ("@" + c.username) : "";
     $("#active-contact-avatar").textContent = initials(name);
+    $("#chat-block-action").textContent = c && c.is_blocked ? "Unblock member" : "Block member";
     $("#message-compose").hidden = Boolean(c && c.is_blocked);
     if (c && c.is_blocked) status("Messaging is blocked between these accounts.", "info");
     else status("");
@@ -126,6 +127,76 @@
         <strong>${escapeHtml(p.display_name)}</strong><small>@${escapeHtml(p.username)} · ${escapeHtml(p.headline || "Connected member")}</small>
       </button>`).join("") : '<div class="message-empty-small">No connected members match that search.</div>';
   }
+
+  function closeChatMenu() {
+    const menu = $("#chat-options-menu");
+    const toggle = $("#chat-options-toggle");
+    if (menu) menu.hidden = true;
+    if (toggle) toggle.setAttribute("aria-expanded", "false");
+  }
+  function openChatMenu() {
+    const menu = $("#chat-options-menu");
+    const toggle = $("#chat-options-toggle");
+    if (!menu || !toggle || !state.activeId) return;
+    menu.hidden = !menu.hidden;
+    toggle.setAttribute("aria-expanded", String(!menu.hidden));
+  }
+  function applyChatTheme(theme) {
+    const allowed = ["default", "ocean", "violet", "warm"];
+    const selected = allowed.includes(theme) ? theme : "default";
+    document.documentElement.dataset.chatTheme = selected;
+    try { localStorage.setItem("linkup-chat-theme", selected); } catch (_) {}
+    status("Chat appearance updated.", "success");
+  }
+  async function exportConversation() {
+    if (!state.activeId) return;
+    const data = await request("/api/messages/conversations/" + encodeURIComponent(state.activeId) + "/messages");
+    const lines = (data.messages || []).map(m => {
+      const when = new Date(m.created_at).toLocaleString();
+      return "[" + when + "] " + (m.sender_name || "Member") + ": " + (m.deleted_at ? "[Message deleted]" : m.body);
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "LINKUP-conversation-" + new Date().toISOString().slice(0,10) + ".txt";
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    status("Conversation exported to a text file.", "success");
+  }
+  async function copyLatestMessage() {
+    if (!state.activeId) return;
+    const data = await request("/api/messages/conversations/" + encodeURIComponent(state.activeId) + "/messages");
+    const latest = (data.messages || []).filter(m => !m.deleted_at).slice(-1)[0];
+    if (!latest) { status("There is no message to copy yet.", "info"); return; }
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable in this browser.");
+    await navigator.clipboard.writeText(latest.body);
+    status("Latest message copied.", "success");
+  }
+  async function pasteFromClipboard() {
+    if (!navigator.clipboard?.readText) throw new Error("Clipboard paste is unavailable. Use your device's Paste command instead.");
+    const pasted = await navigator.clipboard.readText();
+    const field = $("#message-input");
+    if (!pasted) { status("Clipboard is empty.", "info"); return; }
+    const remaining = 4000 - field.value.length;
+    if (remaining <= 0) { status("The message has reached the 4,000-character limit.", "error"); return; }
+    field.setRangeText(pasted.slice(0, remaining), field.selectionStart, field.selectionEnd, "end");
+    field.focus();
+    status("Text pasted into the message field.", "success");
+  }
+  function reportLatestIncoming() {
+    const incoming = Array.from(document.querySelectorAll(".message-bubble:not(.mine) [data-report-message]"));
+    const last = incoming[incoming.length - 1];
+    if (last) last.click();
+    else status("There is no incoming message to report.", "info");
+  }
+  function chooseChatTheme() {
+    const current = document.documentElement.dataset.chatTheme || "default";
+    const themes = ["default", "ocean", "violet", "warm"];
+    const next = themes[(themes.indexOf(current) + 1) % themes.length];
+    applyChatTheme(next);
+    status("Chat appearance changed to " + next + ".", "success");
+  }
+
   $("#message-compose").addEventListener("submit", async (event) => {
     event.preventDefault();
     const field = $("#message-input");
@@ -178,16 +249,42 @@
       } catch (error) { status(error.message,"error"); }
     }
   });
-  $("#block-contact").addEventListener("click", async () => {
-    if (!state.activeUser || !confirm("Block this member? They will no longer be able to message you.")) return;
+  $("#chat-options-toggle").addEventListener("click", openChatMenu);
+  $("#chat-options-menu").addEventListener("click", async (event) => {
+    const action = event.target.closest("[data-chat-action]")?.dataset.chatAction;
+    if (!action) return;
+    closeChatMenu();
     try {
-      await request("/api/messages/blocks/" + encodeURIComponent(state.activeUser.user_id), { method:"POST" });
-      status("Member blocked. Messaging between these accounts is disabled.", "success");
-      $("#message-compose").hidden = true;
-      if (state.activeUser) state.activeUser.is_blocked = true;
-    } catch (error) { status(error.message,"error"); }
+      if (action === "report") reportLatestIncoming();
+      if (action === "block") {
+        if (!state.activeUser) return;
+        if (state.activeUser.is_blocked) {
+          if (!confirm("Unblock this member? Messaging may resume if the connection is still accepted.")) return;
+          await request("/api/messages/blocks/" + encodeURIComponent(state.activeUser.user_id), { method:"DELETE" });
+          state.activeUser.is_blocked = false;
+          $("#message-compose").hidden = false;
+          $("#chat-block-action").textContent = "Block member";
+          status("Member unblocked.", "success");
+        } else {
+          if (!confirm("Block this member? They will no longer be able to message you.")) return;
+          await request("/api/messages/blocks/" + encodeURIComponent(state.activeUser.user_id), { method:"POST" });
+          status("Member blocked. Messaging between these accounts is disabled.", "success");
+          $("#message-compose").hidden = true;
+          state.activeUser.is_blocked = true;
+          $("#chat-block-action").textContent = "Unblock member";
+        }
+      }
+      if (action === "theme") chooseChatTheme();
+      if (action === "copy-last") await copyLatestMessage();
+      if (action === "paste") await pasteFromClipboard();
+      if (action === "export") await exportConversation();
+    } catch (error) { status(error.message, "error"); }
   });
-  $("#report-contact").addEventListener("click", () => status("Use Report beside a specific incoming message to submit it for review.", "info"));
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".menu-wrap")) closeChatMenu();
+  });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeChatMenu(); });
+  try { applyChatTheme(localStorage.getItem("linkup-chat-theme") || "default"); } catch (_) { applyChatTheme("default"); }
   $("#mobile-inbox-back").addEventListener("click", () => shell.classList.remove("chat-open"));
   async function init() {
     try {
