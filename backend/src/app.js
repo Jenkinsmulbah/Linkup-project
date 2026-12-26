@@ -29,7 +29,7 @@ app.use(cors({
   },
   credentials: true,
   methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "X-CSRF-Token"]
+  allowedHeaders: ["Content-Type", "X-CSRF-Token", "X-File-Name", "X-File-Type"]
 }));
 app.use("/api/messages", express.raw({ type: "application/octet-stream", limit: "5mb" }));
 app.use(express.json({ limit: "16kb", strict: true }));
