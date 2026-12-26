@@ -337,6 +337,33 @@
             <div><span class="field-hint">Email address</span><strong id="account-email">—</strong></div>
           </div>
         </article>
+        <article class="workspace-panel" id="mfa-settings-panel">
+          <h2>Authenticator security</h2>
+          <p id="mfa-status-text">Checking authenticator security status…</p>
+          <form id="mfa-enroll-form" class="workspace-form">
+            <label>Current password<input type="password" name="currentPassword" autocomplete="current-password" required maxlength="128"></label>
+            <div class="form-footer"><span class="field-hint">Use an authenticator app such as Google Authenticator, Microsoft Authenticator or 2FAS.</span><button class="btn btn-primary btn-small" type="submit">Set up MFA</button></div>
+          </form>
+          <div id="mfa-setup-panel" hidden>
+            <p>Enter this setup key in your authenticator app:</p>
+            <p><strong id="mfa-setup-secret" class="selectable-text"></strong></p>
+            <p class="field-hint">Account URI: <span id="mfa-setup-uri" class="selectable-text"></span></p>
+            <form id="mfa-confirm-form" class="workspace-form">
+              <label>Six-digit authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+              <button class="btn btn-primary btn-small" type="submit">Confirm and enable MFA</button>
+            </form>
+          </div>
+          <div id="mfa-recovery-panel" hidden>
+            <h3>Save your recovery codes</h3>
+            <p>Each code can be used once. Store them somewhere private. They will not be shown again.</p>
+            <pre id="mfa-recovery-codes" class="selectable-text"></pre>
+          </div>
+          <form id="mfa-disable-form" class="workspace-form" hidden>
+            <label>Current password<input type="password" name="currentPassword" autocomplete="current-password" required maxlength="128"></label>
+            <label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+            <button class="btn btn-secondary btn-small" type="submit">Disable MFA</button>
+          </form>
+        </article>
         <form id="password-form" class="workspace-panel workspace-form">
           <h2>Change password</h2>
           <p>Use a unique password with at least 12 characters. Changing it will end your current session.</p>

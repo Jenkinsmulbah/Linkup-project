@@ -1,6 +1,5 @@
--- Run this in Neon SQL Editor as the database owner.
--- Replace the placeholder with a unique, randomly generated password.
--- Do not commit a real password or paste it into ChatGPT.
+-- Run as the Neon database owner after creating the linkup schema and base tables.
+-- Use a unique, randomly generated password. Never commit or paste a real password.
 CREATE ROLE linkup_api
   LOGIN
   PASSWORD 'REPLACE_WITH_A_LONG_RANDOM_PASSWORD'
@@ -12,7 +11,6 @@ CREATE ROLE linkup_api
 
 GRANT CONNECT ON DATABASE linkup_db TO linkup_api;
 GRANT USAGE ON SCHEMA linkup TO linkup_api;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA linkup TO linkup_api;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA linkup TO linkup_api;
 
--- The API does not need CREATE, ALTER, DROP, or ownership privileges.
+-- Table and sequence privileges are applied separately by harden-api-role.sql.
+-- Do not grant ALL TABLES or ALL SEQUENCES to this runtime role.

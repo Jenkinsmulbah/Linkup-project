@@ -61,7 +61,7 @@
             email: payload.email, username: payload.username, password: payload.password, dateOfBirth: payload.dateOfBirth, ageConfirmed: payload.ageConfirmed === "true"
           }});
         } else if (action === "login") {
-          result = await request("/api/auth/login", { method: "POST", body: { identifier: payload.identifier, password: payload.password }});
+          result = await request("/api/auth/login", { method: "POST", body: { identifier: payload.identifier, password: payload.password, ...(payload.totpCode ? { totpCode: payload.totpCode } : {}) }});
           window.location.replace("workspace.html");
           return;
         } else if (action === "resend-verification") {
