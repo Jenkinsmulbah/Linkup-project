@@ -8,6 +8,7 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   CSRF_SECRET: z.string().min(32),
   SESSION_PEPPER: z.string().min(32),
+  MFA_ENCRYPTION_KEY: z.string().optional().default(""),
   RESEND_API_KEY: z.string().optional().default(""),
   MAIL_FROM: z.string().default("LINKUP <no-reply@example.com>"),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
