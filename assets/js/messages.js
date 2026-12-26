@@ -354,7 +354,7 @@
   let activeVoiceRecorder=null, activeVoiceStream=null, voiceChunks=[], voiceStartedAt=0, voiceTimer=null, voiceFrame=0, voiceAnalyser=null, voiceAudioContext=null, voiceMode="idle", voiceLocked=false, voiceStartPoint=null, voiceConversationId=null;
   const voicePanel=$("#voice-recording-panel"), voiceCanvas=$("#voice-recording-waveform"), voiceMic=$("#message-microphone");
   const voicePause=$("#voice-pause"), voiceSend=$("#voice-send"), voiceCancel=$("#voice-cancel");
-  const voiceTime=$("#voice-recording-time"), voiceHint=$("#voice-recording-hint");
+  const voiceTime=$("#voice-recording-time"), voiceHint=$("#voice-recording-hint"), voiceStop=$("#voice-stop"), voicePreviewAudio=$("#voice-recording-preview");\n  let pendingVoiceFile=null,pendingVoiceUrl=null;
   const voiceMaxBytes=5*1024*1024;
   function formatVoiceTime(seconds){const s=Math.max(0,Math.floor(seconds||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
   function stopVoiceVisuals(){
@@ -365,9 +365,9 @@
   }
   function resetVoiceRecorder(){
     stopVoiceVisuals();activeVoiceStream?.getTracks().forEach(track=>track.stop());activeVoiceStream=null;activeVoiceRecorder=null;voiceChunks=[];voiceMode="idle";voiceLocked=false;voiceStartPoint=null;voiceConversationId=null;
-    voicePanel.hidden=true;voiceMic.hidden=false;voiceMic.disabled=false;voiceMic.classList.remove("is-recording","is-locked");voiceMic.dataset.recording="false";
+    voicePanel.hidden=true;voicePanel.classList.remove("is-holding","will-cancel");voiceMic.hidden=false;voiceMic.disabled=false;voiceMic.classList.remove("is-recording","is-locked");voiceMic.dataset.recording="false";
     voiceMic.setAttribute("aria-label","Hold to record a voice message");voiceMic.title="Hold to record; slide up to lock";
-    voicePause.textContent="Pause";voicePause.setAttribute("aria-label","Pause recording");voiceTime.textContent="0:00";voiceHint.textContent="Hold the microphone to record · Slide up to lock";
+    voicePause.hidden=false;voiceStop.hidden=false;voiceSend.hidden=true;voiceCanvas.hidden=false;voicePreviewAudio.hidden=true;voicePreviewAudio.removeAttribute("src");if(pendingVoiceUrl){URL.revokeObjectURL(pendingVoiceUrl);pendingVoiceUrl=null;}pendingVoiceFile=null;voicePause.textContent="Pause";voicePause.setAttribute("aria-label","Pause recording");voiceTime.textContent="0:00";voiceHint.textContent="Hold the microphone to record · Slide up to lock";
     voiceCanvas?.getContext("2d")?.clearRect(0,0,voiceCanvas.width,voiceCanvas.height);
   }
   function drawVoiceWaveform(){
@@ -380,7 +380,7 @@
   }
   function lockVoiceRecording(){
     if(voiceMode!=="recording"||voiceLocked)return;voiceLocked=true;voiceMode="locked";voiceMic.hidden=true;voicePanel.hidden=false;
-    voiceHint.textContent="Recording is locked. Pause, delete, or send your voice message.";voiceMic.classList.add("is-locked");
+    voiceHint.textContent="Recording is locked. Stop to preview, delete, or send your voice message.";voicePanel.classList.remove("is-holding");voiceMic.classList.add("is-locked");
   }
   async function startVoiceRecording(){
     if(voiceMode!=="idle")return;
@@ -410,7 +410,7 @@
       });
       try{const AudioContextClass=window.AudioContext||window.webkitAudioContext;if(AudioContextClass){voiceAudioContext=new AudioContextClass();const source=voiceAudioContext.createMediaStreamSource(activeVoiceStream);voiceAnalyser=voiceAudioContext.createAnalyser();voiceAnalyser.fftSize=256;source.connect(voiceAnalyser);}}catch(_){voiceAnalyser=null;}
       recorder.start(250);voiceMic.classList.add("is-recording");voiceMic.dataset.recording="true";voiceMic.setAttribute("aria-label","Recording voice message");voiceMic.title="Release to send; slide up to lock";
-      voicePanel.hidden=false;voiceHint.textContent="Recording… slide up to lock, or release to send";
+      voicePanel.hidden=false;voicePanel.classList.add("is-holding");voiceHint.textContent="Recording… slide up to lock, or release to send";
       voiceTimer=setInterval(()=>{const elapsed=(Date.now()-voiceStartedAt)/1000;voiceTime.textContent=formatVoiceTime(elapsed);if(elapsed>=180){status("Recording reached the 3-minute limit and is being sent.","info");finishVoiceRecording("send");}},250);
       drawVoiceWaveform();
     }catch(error){resetVoiceRecorder();status(error.name==="NotAllowedError"?"Allow microphone access to record a voice message.":error.name==="NotFoundError"?"No microphone was found on this device.":error.message,"error");}
@@ -441,9 +441,18 @@
   voicePause.addEventListener("click",()=>{
     if(!activeVoiceRecorder)return;
     if(activeVoiceRecorder.state==="recording"){activeVoiceRecorder.pause();voiceMode="paused";voicePause.textContent="Resume";voicePause.setAttribute("aria-label","Resume recording");voiceHint.textContent="Recording paused";}
-    else if(activeVoiceRecorder.state==="paused"){activeVoiceRecorder.resume();voiceMode="locked";voicePause.textContent="Pause";voicePause.setAttribute("aria-label","Pause recording");voiceHint.textContent="Recording is locked. Pause, delete, or send your voice message.";drawVoiceWaveform();}
+    else if(activeVoiceRecorder.state==="paused"){activeVoiceRecorder.resume();voiceMode="locked";voicePause.textContent="Pause";voicePause.setAttribute("aria-label","Pause recording");voiceHint.textContent="Recording is locked. Stop to preview, delete, or send your voice message.";drawVoiceWaveform();}
   });
-  voiceCancel.addEventListener("click",()=>finishVoiceRecording("cancel"));voiceSend.addEventListener("click",()=>finishVoiceRecording("send"));
+  voiceStop.addEventListener("click",()=>finishVoiceRecording("preview"));
+  voiceCancel.addEventListener("click",()=>{if(voiceMode==="preview"){resetVoiceRecorder();status("Voice recording discarded.","info");}else finishVoiceRecording("cancel");});
+  async function sendPendingVoice(){
+    if(!pendingVoiceFile||!voiceConversationId)return;
+    const file=pendingVoiceFile,conversationId=voiceConversationId;voiceSend.disabled=true;
+    try{await uploadAttachmentForConversation(file,conversationId);status("Voice message sent.","success");resetVoiceRecorder();if(state.activeId===conversationId)await refreshThread({forceBottom:true});await loadConversationSummaryOnly();}
+    catch(error){status(error.message,"error");}
+    finally{voiceSend.disabled=false;voiceMic.disabled=false;}
+  }
+  voiceSend.addEventListener("click",()=>{if(voiceMode==="preview")sendPendingVoice();else finishVoiceRecording("send");});
   document.addEventListener("visibilitychange",()=>{if(document.hidden&&activeVoiceRecorder?.state==="recording"&&voiceMode==="recording")lockVoiceRecording();});
   function initVoicePlayers(){
     document.querySelectorAll("[data-voice-player]").forEach(player=>{
