@@ -172,6 +172,101 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   }));
 
 
+
+  // Project team membership and private team discussions.
+  async function getProjectAccess(projectId, userId) {
+    const result = await pool.query(
+      "SELECT p.id,p.owner_user_id,p.visibility,p.status,(p.owner_user_id=$2 OR EXISTS (SELECT 1 FROM linkup.project_team_members tm WHERE tm.project_id=p.id AND tm.user_id=$2 AND tm.membership_status='active')) AS can_access FROM linkup.projects p WHERE p.id=$1",
+      [projectId,userId]
+    );
+    return result.rows[0] || null;
+  }
+
+  router.get("/projects/:id/team", asyncRoute(async (req,res) => {
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid project."});
+    const project=await getProjectAccess(id.data,req.auth.user_id);
+    if(!project) return res.status(404).json({error:"Project not found."});
+    if(!project.can_access) return res.status(403).json({error:"Only project team members can view the team."});
+    const result=await pool.query(
+      "SELECT u.id AS user_id,COALESCE(mp.display_name,u.username) AS display_name,u.username,COALESCE(mp.headline,'') AS headline,'owner' AS role,'active' AS membership_status,p.created_at FROM linkup.projects p JOIN linkup.users u ON u.id=p.owner_user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE p.id=$1 UNION ALL SELECT u.id,COALESCE(mp.display_name,u.username),u.username,COALESCE(mp.headline,''),tm.role,tm.membership_status,tm.created_at FROM linkup.project_team_members tm JOIN linkup.users u ON u.id=tm.user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE tm.project_id=$1 ORDER BY role,display_name",
+      [id.data]
+    );
+    const pending=project.owner_user_id===req.auth.user_id ? await pool.query(
+      "SELECT tm.user_id,COALESCE(mp.display_name,u.username) AS display_name,u.username,tm.created_at FROM linkup.project_team_members tm JOIN linkup.users u ON u.id=tm.user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE tm.project_id=$1 AND tm.membership_status='pending' ORDER BY tm.created_at",
+      [id.data]) : {rows:[]};
+    res.set("Cache-Control","no-store");
+    res.json({members:result.rows,pendingRequests:pending.rows});
+  }));
+
+  router.post("/projects/:id/join", asyncRoute(async(req,res) => {
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid project."});
+    const project=await pool.query("SELECT id,owner_user_id FROM linkup.projects WHERE id=$1 AND visibility='public' AND status='open'",[id.data]);
+    if(!project.rowCount) return res.status(404).json({error:"This project is not accepting team requests."});
+    if(project.rows[0].owner_user_id===req.auth.user_id) return res.status(409).json({error:"You own this project."});
+    const result=await pool.query(
+      "INSERT INTO linkup.project_team_members(project_id,user_id,membership_status) VALUES($1,$2,'pending') ON CONFLICT(project_id,user_id) DO UPDATE SET membership_status=CASE WHEN linkup.project_team_members.membership_status='declined' THEN 'pending' ELSE linkup.project_team_members.membership_status END,updated_at=CASE WHEN linkup.project_team_members.membership_status='declined' THEN now() ELSE linkup.project_team_members.updated_at END RETURNING membership_status",
+      [id.data,req.auth.user_id]
+    );
+    if(result.rows[0].membership_status==="active") return res.status(409).json({error:"You are already on this project team."});
+    if(result.rows[0].membership_status==="pending") await pool.query(
+      "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_join_request','Project team request','A member requested to join your project.',$3)",
+      [project.rows[0].owner_user_id,req.auth.user_id,id.data]
+    );
+    res.status(202).json({message:"Your request to join has been submitted.",status:result.rows[0].membership_status});
+  }));
+
+  router.patch("/projects/:id/team/:userId", asyncRoute(async(req,res) => {
+    const id=z.string().uuid().safeParse(req.params.id),userId=z.string().uuid().safeParse(req.params.userId);
+    const parsed=z.object({status:z.enum(["active","declined"])}).strict().safeParse(req.body);
+    if(!id.success||!userId.success||!parsed.success) return res.status(400).json({error:"Invalid team membership update."});
+    const project=await pool.query("SELECT owner_user_id FROM linkup.projects WHERE id=$1",[id.data]);
+    if(!project.rowCount) return res.status(404).json({error:"Project not found."});
+    if(project.rows[0].owner_user_id!==req.auth.user_id) return res.status(403).json({error:"Only the project owner can review join requests."});
+    const updated=await pool.query("UPDATE linkup.project_team_members SET membership_status=$1,updated_at=now() WHERE project_id=$2 AND user_id=$3 AND membership_status='pending' RETURNING user_id",[parsed.data.status,id.data,userId.data]);
+    if(!updated.rowCount) return res.status(404).json({error:"Pending team request not found."});
+    if(parsed.data.status==="active") await pool.query(
+      "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_join_accepted','Project request accepted','You have been added to a project team.',$3)",
+      [userId.data,req.auth.user_id,id.data]
+    );
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:userId.data,eventType:"workspace.project_team_request_reviewed",req,metadata:{project_id:id.data,status:parsed.data.status}});
+    res.json({message:parsed.data.status==="active"?"Member added to the project team.":"Join request declined."});
+  }));
+
+  router.get("/projects/:id/discussion", asyncRoute(async(req,res) => {
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid project."});
+    const project=await getProjectAccess(id.data,req.auth.user_id);
+    if(!project) return res.status(404).json({error:"Project not found."});
+    if(!project.can_access) return res.status(403).json({error:"Only approved project team members can view this discussion."});
+    const result=await pool.query(
+      "SELECT m.id,m.sender_user_id,m.body,m.created_at,COALESCE(mp.display_name,u.username) AS sender_name,u.username FROM linkup.project_team_messages m JOIN linkup.users u ON u.id=m.sender_user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE m.project_id=$1 ORDER BY m.created_at DESC LIMIT 100",
+      [id.data]
+    );
+    res.set("Cache-Control","no-store");
+    res.json({messages:result.rows.reverse()});
+  }));
+
+  router.post("/projects/:id/discussion", rateLimit({
+    windowMs:60000,limit:20,standardHeaders:"draft-8",legacyHeaders:false,
+    message:{error:"You are posting too quickly. Wait a moment and try again."}
+  }), asyncRoute(async(req,res) => {
+    const id=z.string().uuid().safeParse(req.params.id);
+    const parsed=z.object({body:z.string().trim().min(1).max(4000)}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Write a message of up to 4,000 characters."});
+    const project=await getProjectAccess(id.data,req.auth.user_id);
+    if(!project) return res.status(404).json({error:"Project not found."});
+    if(!project.can_access) return res.status(403).json({error:"Only approved project team members can post in this discussion."});
+    const result=await pool.query("INSERT INTO linkup.project_team_messages(project_id,sender_user_id,body) VALUES($1,$2,$3) RETURNING id,sender_user_id,body,created_at",[id.data,req.auth.user_id,parsed.data.body]);
+    await pool.query(
+      "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) SELECT tm.user_id,$2,'project_team_message','Project team message',$3,$1 FROM linkup.project_team_members tm WHERE tm.project_id=$1 AND tm.membership_status='active' AND tm.user_id<>$2 UNION ALL SELECT p.owner_user_id,$2,'project_team_message','Project team message',$3,$1 FROM linkup.projects p WHERE p.id=$1 AND p.owner_user_id<>$2",
+      [id.data,req.auth.user_id,parsed.data.body.slice(0,180)]
+    );
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:req.auth.user_id,eventType:"workspace.project_team_message_sent",req,metadata:{project_id:id.data,message_id:result.rows[0].id}});
+    res.status(201).json({message:result.rows[0]});
+  }));
+
   router.patch("/projects/:id", asyncRoute(async (req, res) => {
     const id = z.string().uuid().safeParse(req.params.id);
     const parsed = projectSchema.safeParse(req.body);
