@@ -572,6 +572,32 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     res.json({members:result.rows});
   }));
 
+  router.get("/communities/:id/members/:userId/profile", asyncRoute(async (req,res) => {
+    const communityId=z.string().uuid().safeParse(req.params.id);
+    const userId=z.string().uuid().safeParse(req.params.userId);
+    if(!communityId.success||!userId.success) return res.status(400).json({error:"Invalid member profile."});
+    const access=await pool.query(
+      `SELECT 1 FROM linkup.community_members viewer
+       JOIN linkup.community_members target ON target.community_id=viewer.community_id
+       JOIN linkup.communities c ON c.id=viewer.community_id AND c.status='active'
+       WHERE viewer.community_id=$1 AND viewer.user_id=$2 AND viewer.membership_status='active'
+         AND target.user_id=$3 AND target.membership_status='active'`,
+      [communityId.data,req.auth.user_id,userId.data]
+    );
+    if(!access.rowCount) return res.status(403).json({error:"You can only view profiles of active members in a community you belong to."});
+    const result=await pool.query(
+      `SELECT mp.user_id,mp.display_name,mp.headline,mp.bio,mp.city,mp.country,
+        mp.skills,mp.interests,mp.goals,mp.open_to_collaborate,mp.updated_at,
+        u.username,u.created_at AS member_since
+       FROM linkup.users u LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id
+       WHERE u.id=$1 AND u.status='active'`,
+      [userId.data]
+    );
+    if(!result.rowCount) return res.status(404).json({error:"Member profile not found."});
+    res.set("Cache-Control","no-store");
+    res.json({profile:result.rows[0]});
+  }));
+
   router.post("/communities/:id/invitations", asyncRoute(async(req,res)=>{
     const id=z.string().uuid().safeParse(req.params.id);
     const parsed=z.object({username:z.string().trim().min(3).max(30).regex(/^[A-Za-z0-9_]+$/)}).strict().safeParse(req.body);
