@@ -1,5 +1,6 @@
 const express = require("express");
 const { z } = require("zod");
+const { rateLimit } = require("express-rate-limit");
 
 const profileSchema = z.object({
   displayName: z.string().trim().min(1).max(80),
