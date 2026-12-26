@@ -2,11 +2,17 @@
   "use strict";
   const apiBase = String(window.LINKUP_API_BASE_URL || "").replace(/\/$/, "");
   const $ = (s) => document.querySelector(s);
+  const shell = $("#messenger-shell");
   const state = { conversations: [], activeId: null, activeUser: null, poll: null, busy: false };
   let csrfToken = "";
+  let searchTimer;
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+  function initials(value) {
+    const parts = String(value || "?").trim().split(/\s+/).filter(Boolean);
+    return (parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] || "?").slice(0, 2)).toUpperCase();
   }
   function status(message, kind = "info") {
     const el = $("#message-status");
@@ -36,15 +42,18 @@
   function renderConversations() {
     const list = $("#conversation-list");
     if (!state.conversations.length) {
-      list.innerHTML = '<div class="message-empty-small">No conversations yet. Start by messaging one of your connections.</div>';
+      list.innerHTML = '<div class="message-empty-small">No conversations yet. Search for a connected member to start a chat.</div>';
       return;
     }
-    list.innerHTML = state.conversations.map(c => `
+    list.innerHTML = state.conversations.map(c => {
+      const name = c.display_name || c.username || "Member";
+      return `
       <button class="conversation-row ${c.id === state.activeId ? "active" : ""}" type="button" data-open-conversation="${escapeHtml(c.id)}">
-        <span class="conversation-avatar">${escapeHtml((c.display_name || c.username || "?").slice(0,1).toUpperCase())}</span>
-        <span class="conversation-copy"><strong>${escapeHtml(c.display_name || c.username)}</strong><small>${escapeHtml(c.last_message || c.headline || "Start a conversation")}</small></span>
+        <span class="conversation-avatar">${escapeHtml(initials(name))}</span>
+        <span class="conversation-copy"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(c.last_message || c.headline || "Start a conversation")}</small></span>
         ${Number(c.unread_count) ? '<span class="unread-pill">'+Number(c.unread_count)+'</span>' : ""}
-      </button>`).join("");
+      </button>`;
+    }).join("");
   }
   async function loadConversations() {
     const data = await request("/api/messages/conversations");
@@ -55,7 +64,7 @@
   function renderMessages(messages) {
     const container = $("#message-thread");
     if (!messages.length) {
-      container.innerHTML = '<div class="message-empty">No messages here yet. Send the first message.</div>';
+      container.innerHTML = '<div class="message-empty"><span class="empty-chat-icon">✉</span><strong>Start the conversation</strong><span>Send a message to begin chatting.</span></div>';
       return;
     }
     container.innerHTML = messages.map(m => {
@@ -75,10 +84,14 @@
     state.activeId = id;
     const c = state.conversations.find(x => x.id === id);
     state.activeUser = c || null;
-    $("#active-contact-name").textContent = c ? c.display_name : "Conversation";
+    const name = c ? (c.display_name || c.username || "Member") : "Conversation";
+    $("#active-contact-name").textContent = name;
     $("#active-contact-meta").textContent = c ? ("@" + c.username) : "";
+    $("#active-contact-avatar").textContent = initials(name);
     $("#message-compose").hidden = Boolean(c && c.is_blocked);
     if (c && c.is_blocked) status("Messaging is blocked between these accounts.", "info");
+    else status("");
+    shell.classList.add("chat-open");
     renderConversations();
     await refreshThread();
   }
@@ -99,7 +112,7 @@
   }
   async function startConversation(userId) {
     const data = await request("/api/messages/conversations", { method:"POST", body:{ userId } });
-    await loadConversations();
+    await loadConversationSummaryOnly();
     await openConversation(data.conversationId);
     $("#member-search-results").innerHTML = "";
     $("#member-search").value = "";
@@ -139,7 +152,6 @@
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => searchPeople($("#member-search").value).catch(e => status(e.message,"error")), 250);
   });
-  let searchTimer;
   $("#message-thread").addEventListener("click", async (event) => {
     const remove = event.target.closest("[data-delete-message]");
     const report = event.target.closest("[data-report-message]");
@@ -176,6 +188,7 @@
     } catch (error) { status(error.message,"error"); }
   });
   $("#report-contact").addEventListener("click", () => status("Use Report beside a specific incoming message to submit it for review.", "info"));
+  $("#mobile-inbox-back").addEventListener("click", () => shell.classList.remove("chat-open"));
   async function init() {
     try {
       const auth = await fetch(apiBase + "/api/auth/me", { credentials:"include", headers:{Accept:"application/json"} });
@@ -191,9 +204,7 @@
   }
   window.addEventListener("beforeunload", () => { if (state.poll) clearInterval(state.poll); });
   $("#logout-link").addEventListener("click", async () => {
-    try {
-      await request("/api/auth/logout", { method:"POST", body:{} });
-    } catch (_) {}
+    try { await request("/api/auth/logout", { method:"POST", body:{} }); } catch (_) {}
     window.location.replace("login.html");
   });
   init();
