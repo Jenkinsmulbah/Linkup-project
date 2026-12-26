@@ -48,6 +48,15 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
   }));
 
   router.get("/conversations", asyncRoute(async (req, res) => {
+    // Backfill a direct-message thread for every accepted connection.
+    await pool.query(
+      `INSERT INTO linkup.message_conversations(participant_one_id,participant_two_id)
+       SELECT LEAST(c.requester_user_id,c.addressee_user_id),GREATEST(c.requester_user_id,c.addressee_user_id)
+       FROM linkup.connections c
+       WHERE c.status='accepted' AND (c.requester_user_id=$1 OR c.addressee_user_id=$1)
+       ON CONFLICT(participant_one_id,participant_two_id) DO NOTHING`,
+      [req.auth.user_id]
+    );
     const result = await pool.query(
       `SELECT c.id,
         other_user.id AS user_id, other_user.username,
