@@ -199,3 +199,56 @@
 .message-voice-note audio{display:block;width:min(280px,100%);height:38px}
 .message-voice-note small{font-size:.68rem;color:var(--muted);overflow-wrap:anywhere}
 .message-bubble.mine .message-voice-note small{color:#fff}
+
+
+/* WhatsApp-inspired composer: fixed to the bottom edge of the chat pane. */
+.messenger-chat{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:0}
+.message-thread{flex:1 1 auto;min-height:0}
+.message-compose{
+  position:sticky;bottom:0;z-index:30;flex:0 0 auto;display:flex;align-items:center;
+  gap:7px;width:100%;margin-top:auto;padding:9px 0 calc(9px + env(safe-area-inset-bottom));
+  background:#000;color:#fff;
+}
+.message-compose[hidden]{display:none!important}
+.composer-plus-button{width:34px;flex:0 0 34px}
+.composer-field{
+  display:flex;align-items:center;gap:5px;flex:1 1 auto;min-width:0;
+  padding:5px 8px;border:0;border-radius:24px;background:#333;position:relative;
+}
+.composer-field textarea{
+  flex:1 1 auto;min-width:0;min-height:30px;max-height:112px;resize:none;overflow-y:auto;
+  padding:5px 0;border:0;outline:0;background:transparent;color:#fff;
+  font:inherit;font-size:16px;line-height:1.35;
+}
+.composer-field textarea::placeholder{color:#aaa;opacity:1}
+.composer-emoji-button,.composer-field-icon{
+  width:29px;height:32px;flex:0 0 29px;display:grid;place-items:center;
+  padding:0;border:0;border-radius:50%;background:transparent;color:#3D6BFF;cursor:pointer;
+}
+.composer-emoji-button svg,.composer-field-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.composer-field-icon svg{stroke-width:2}
+.composer-mic-button,.composer-send-button{
+  width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;
+  border:0;border-radius:50%;background:#20b968;color:#fff;cursor:pointer;
+}
+.composer-mic-button svg,.composer-send-button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.composer-send-button[hidden],.composer-mic-button[hidden]{display:none!important}
+.composer-icon-button.is-recording{background:#b42335;color:#fff;animation:composer-record-pulse 1.2s ease-in-out infinite}
+.composer-popover{bottom:calc(100% + 12px)}
+@media(max-width:760px){
+  .messenger-shell{height:calc(var(--chat-visual-height,100dvh) - var(--header,66px))}
+  .messenger-chat{padding:0 8px 0}
+  .message-thread{padding-bottom:12px;scroll-padding-bottom:12px}
+  .message-compose{gap:5px;padding:7px 0 calc(7px + env(safe-area-inset-bottom))}
+  .composer-plus-button{width:30px;flex-basis:30px}
+  .composer-field{gap:3px;padding:4px 5px}
+  .composer-emoji-button,.composer-field-icon{width:27px;height:31px;flex-basis:27px}
+  .composer-emoji-button svg,.composer-field-icon svg{width:19px;height:19px}
+  .composer-mic-button,.composer-send-button{width:40px;height:40px;flex-basis:40px}
+}
+@media(max-width:370px){
+  .message-compose{gap:3px}
+  .composer-plus-button{width:27px;flex-basis:27px}
+  .composer-emoji-button,.composer-field-icon{width:24px;flex-basis:24px}
+  .composer-mic-button,.composer-send-button{width:37px;height:37px;flex-basis:37px}
+}
