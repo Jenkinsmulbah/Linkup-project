@@ -261,6 +261,8 @@
     }, 550);
   });
   ["pointerup","pointercancel","pointerleave"].forEach(type => $("#conversation-list").addEventListener(type, () => clearTimeout(longPressTimer)));
+  $("#conversation-list").addEventListener("click", event => { if(longPressUsed){event.preventDefault();event.stopImmediatePropagation();longPressUsed=false;} }, true);
+  $("#active-members-list").addEventListener("click", event => { if(longPressUsed){event.preventDefault();event.stopImmediatePropagation();longPressUsed=false;} }, true);
   $("#conversation-list").addEventListener("contextmenu", event => {
     const row = event.target.closest("[data-open-conversation]");
     if (!row) return;
