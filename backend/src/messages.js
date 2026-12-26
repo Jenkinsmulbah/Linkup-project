@@ -1,0 +1,230 @@
+const express = require("express");
+const { z } = require("zod");
+const { rateLimit } = require("express-rate-limit");
+
+function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
+  const router = express.Router();
+  router.use(requireAuth);
+
+  const startSchema = z.object({ userId: z.string().uuid() }).strict();
+  const messageSchema = z.object({ body: z.string().trim().min(1).max(4000) }).strict();
+  const reportSchema = z.object({
+    reason: z.enum(["spam", "harassment", "hate", "threats", "inappropriate", "other"]),
+    details: z.string().trim().max(1000).default("")
+  }).strict();
+
+  async function isBlocked(a, b) {
+    const result = await pool.query(
+      "SELECT 1 FROM linkup.message_blocks WHERE (blocker_user_id=$1 AND blocked_user_id=$2) OR (blocker_user_id=$2 AND blocked_user_id=$1) LIMIT 1",
+      [a, b]
+    );
+    return result.rowCount > 0;
+  }
+
+  async function getConversation(id, userId) {
+    const result = await pool.query(
+      "SELECT id, participant_one_id, participant_two_id FROM linkup.message_conversations WHERE id=$1 AND (participant_one_id=$2 OR participant_two_id=$2) AND closed_at IS NULL",
+      [id, userId]
+    );
+    return result.rows[0] || null;
+  }
+
+  router.get("/people", asyncRoute(async (req, res) => {
+    const q = String(req.query.q || "").trim().slice(0, 80);
+    const result = await pool.query(
+      `SELECT u.id AS user_id, u.username, COALESCE(mp.display_name,u.username) AS display_name,
+        mp.headline, mp.city, mp.country
+       FROM linkup.connections c
+       JOIN linkup.users u ON u.id = CASE WHEN c.requester_user_id=$1 THEN c.addressee_user_id ELSE c.requester_user_id END
+       LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id
+       WHERE c.status='accepted' AND (c.requester_user_id=$1 OR c.addressee_user_id=$1)
+         AND u.status='active' AND u.id<>$1
+         AND ($2='' OR concat_ws(' ',u.username,mp.display_name,mp.headline) ILIKE '%'||$2||'%')
+       ORDER BY COALESCE(mp.display_name,u.username) LIMIT 50`,
+      [req.auth.user_id, q]
+    );
+    res.set("Cache-Control", "no-store");
+    res.json({ people: result.rows });
+  }));
+
+  router.get("/conversations", asyncRoute(async (req, res) => {
+    const result = await pool.query(
+      `SELECT c.id,
+        other_user.id AS user_id, other_user.username,
+        COALESCE(mp.display_name,other_user.username) AS display_name,
+        mp.headline,
+        last_message.body AS last_message,
+        last_message.created_at AS last_message_at,
+        COALESCE(unread.count,0)::int AS unread_count,
+        EXISTS (SELECT 1 FROM linkup.message_blocks b WHERE (b.blocker_user_id=$1 AND b.blocked_user_id=other_user.id) OR (b.blocker_user_id=other_user.id AND b.blocked_user_id=$1)) AS is_blocked
+       FROM linkup.message_conversations c
+       JOIN linkup.users other_user ON other_user.id =
+         CASE WHEN c.participant_one_id=$1 THEN c.participant_two_id ELSE c.participant_one_id END
+       LEFT JOIN linkup.member_profiles mp ON mp.user_id=other_user.id
+       LEFT JOIN LATERAL (
+         SELECT CASE WHEN m.deleted_at IS NULL THEN m.body ELSE 'Message deleted' END AS body, m.created_at
+         FROM linkup.messages m WHERE m.conversation_id=c.id
+         ORDER BY m.created_at DESC LIMIT 1
+       ) last_message ON true
+       LEFT JOIN LATERAL (
+         SELECT count(*) AS count FROM linkup.messages m
+         WHERE m.conversation_id=c.id
+           AND m.sender_user_id<>$1
+           AND m.created_at > CASE WHEN c.participant_one_id=$1 THEN c.participant_one_read_at ELSE c.participant_two_read_at END
+           AND m.deleted_at IS NULL
+       ) unread ON true
+       WHERE (c.participant_one_id=$1 OR c.participant_two_id=$1)
+         AND c.closed_at IS NULL AND other_user.status='active'
+       ORDER BY COALESCE(last_message.created_at,c.created_at) DESC LIMIT 100`,
+      [req.auth.user_id]
+    );
+    res.set("Cache-Control", "no-store");
+    res.json({ conversations: result.rows });
+  }));
+
+  router.post("/conversations", asyncRoute(async (req, res) => {
+    const parsed = startSchema.safeParse(req.body);
+    if (!parsed.success || parsed.data.userId === req.auth.user_id) {
+      return res.status(400).json({ error: "Choose a valid member." });
+    }
+    const otherId = parsed.data.userId;
+    const connection = await pool.query(
+      `SELECT 1 FROM linkup.connections
+       WHERE status='accepted' AND
+       ((requester_user_id=$1 AND addressee_user_id=$2) OR (requester_user_id=$2 AND addressee_user_id=$1)) LIMIT 1`,
+      [req.auth.user_id, otherId]
+    );
+    if (!connection.rowCount) return res.status(403).json({ error: "You can message members after they accept your connection request." });
+    const active = await pool.query("SELECT 1 FROM linkup.users WHERE id=$1 AND status='active'", [otherId]);
+    if (!active.rowCount) return res.status(404).json({ error: "Member not found." });
+    if (await isBlocked(req.auth.user_id, otherId)) return res.status(403).json({ error: "Messaging is unavailable between these accounts." });
+    const result = await pool.query(
+      `INSERT INTO linkup.message_conversations(participant_one_id,participant_two_id)
+       VALUES(LEAST($1::uuid,$2::uuid),GREATEST($1::uuid,$2::uuid))
+       ON CONFLICT(participant_one_id,participant_two_id) DO UPDATE SET updated_at=now()
+       RETURNING id`,
+      [req.auth.user_id, otherId]
+    );
+    res.status(201).json({ conversationId: result.rows[0].id });
+  }));
+
+  router.get("/conversations/:id/messages", asyncRoute(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    if (!id.success) return res.status(400).json({ error: "Invalid conversation." });
+    const conversation = await getConversation(id.data, req.auth.user_id);
+    if (!conversation) return res.status(404).json({ error: "Conversation not found." });
+    await pool.query(
+      `UPDATE linkup.message_conversations
+       SET participant_one_read_at=CASE WHEN participant_one_id=$2 THEN now() ELSE participant_one_read_at END,
+           participant_two_read_at=CASE WHEN participant_two_id=$2 THEN now() ELSE participant_two_read_at END
+       WHERE id=$1`,
+      [id.data, req.auth.user_id]
+    );
+    const result = await pool.query(
+      `SELECT m.id,m.sender_user_id,m.body,m.created_at,m.edited_at,m.deleted_at,
+        COALESCE(mp.display_name,u.username) AS sender_name
+       FROM (
+         SELECT * FROM linkup.messages
+         WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 80
+       ) m
+       JOIN linkup.users u ON u.id=m.sender_user_id
+       LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id
+       ORDER BY m.created_at ASC`,
+      [id.data]
+    );
+    res.set("Cache-Control", "no-store");
+    res.json({ messages: result.rows });
+  }));
+
+  router.post("/conversations/:id/messages", rateLimit({
+    windowMs: 60 * 1000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false,
+    message: { error: "You are sending messages too quickly. Wait a moment and try again." }
+  }), asyncRoute(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    const parsed = messageSchema.safeParse(req.body);
+    if (!id.success || !parsed.success) return res.status(400).json({ error: "Write a message of up to 4,000 characters." });
+    const conversation = await getConversation(id.data, req.auth.user_id);
+    if (!conversation) return res.status(404).json({ error: "Conversation not found." });
+    const otherId = conversation.participant_one_id === req.auth.user_id
+      ? conversation.participant_two_id : conversation.participant_one_id;
+    if (await isBlocked(req.auth.user_id, otherId)) return res.status(403).json({ error: "Messaging is unavailable between these accounts." });
+    const client = await pool.connect();
+    let sent;
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        "INSERT INTO linkup.messages(conversation_id,sender_user_id,body) VALUES($1,$2,$3) RETURNING id,sender_user_id,body,created_at",
+        [id.data, req.auth.user_id, parsed.data.body]
+      );
+      await client.query(
+        "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'direct_message','New message',$3,$4)",
+        [otherId, req.auth.user_id, parsed.data.body.slice(0, 180), id.data]
+      );
+      await client.query("UPDATE linkup.message_conversations SET updated_at=now() WHERE id=$1", [id.data]);
+      await audit(client, { actorUserId: req.auth.user_id, subjectUserId: otherId, eventType: "workspace.direct_message_sent", req, metadata: { conversation_id: id.data, message_id: result.rows[0].id } });
+      await client.query("COMMIT");
+      sent = result.rows[0];
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch (_) {}
+      throw error;
+    } finally {
+      client.release();
+    }
+    res.status(201).json({ message: sent });
+  }));
+
+  router.delete("/messages/:id", asyncRoute(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    if (!id.success) return res.status(400).json({ error: "Invalid message." });
+    const result = await pool.query(
+      "UPDATE linkup.messages SET body='Message deleted',deleted_at=now() WHERE id=$1 AND sender_user_id=$2 AND deleted_at IS NULL RETURNING id",
+      [id.data, req.auth.user_id]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: "Message not found or cannot be deleted." });
+    res.json({ message: "Message deleted." });
+  }));
+
+  router.post("/blocks/:userId", asyncRoute(async (req, res) => {
+    const userId = z.string().uuid().safeParse(req.params.userId);
+    if (!userId.success || userId.data === req.auth.user_id) return res.status(400).json({ error: "Invalid member." });
+    const target = await pool.query("SELECT 1 FROM linkup.users WHERE id=$1 AND status='active'", [userId.data]);
+    if (!target.rowCount) return res.status(404).json({ error: "Member not found." });
+    await pool.query(
+      "INSERT INTO linkup.message_blocks(blocker_user_id,blocked_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
+      [req.auth.user_id, userId.data]
+    );
+    await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: userId.data, eventType: "workspace.member_blocked", req });
+    res.json({ message: "Member blocked. Messaging between these accounts is disabled." });
+  }));
+
+  router.delete("/blocks/:userId", asyncRoute(async (req, res) => {
+    const userId = z.string().uuid().safeParse(req.params.userId);
+    if (!userId.success) return res.status(400).json({ error: "Invalid member." });
+    await pool.query("DELETE FROM linkup.message_blocks WHERE blocker_user_id=$1 AND blocked_user_id=$2", [req.auth.user_id, userId.data]);
+    res.json({ message: "Member unblocked." });
+  }));
+
+  router.post("/messages/:id/report", asyncRoute(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    const parsed = reportSchema.safeParse(req.body);
+    if (!id.success || !parsed.success) return res.status(400).json({ error: "Choose a valid report reason." });
+    const message = await pool.query(
+      `SELECT m.conversation_id,m.sender_user_id,c.participant_one_id,c.participant_two_id
+       FROM linkup.messages m JOIN linkup.message_conversations c ON c.id=m.conversation_id
+       WHERE m.id=$1 AND (c.participant_one_id=$2 OR c.participant_two_id=$2)`,
+      [id.data, req.auth.user_id]
+    );
+    if (!message.rowCount) return res.status(404).json({ error: "Message not found." });
+    if (message.rows[0].sender_user_id === req.auth.user_id) return res.status(400).json({ error: "You cannot report your own message." });
+    await pool.query(
+      "INSERT INTO linkup.message_reports(message_id,conversation_id,reporter_user_id,reported_user_id,reason,details) VALUES($1,$2,$3,$4,$5,$6)",
+      [id.data, message.rows[0].conversation_id, req.auth.user_id, message.rows[0].sender_user_id, parsed.data.reason, parsed.data.details]
+    );
+    await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: message.rows[0].sender_user_id, eventType: "workspace.direct_message_reported", req, metadata: { message_id: id.data } });
+    res.status(201).json({ message: "Report submitted for review." });
+  }));
+
+  return router;
+}
+
+module.exports = { createMessagesRouter };

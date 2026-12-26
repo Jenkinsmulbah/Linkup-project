@@ -13,6 +13,7 @@ const {
 } = require("./security");
 const { sendVerificationEmail, sendPasswordResetEmail } = require("./mailer");
 const { createWorkspaceRouter } = require("./workspace");
+const { createMessagesRouter } = require("./messages");
 const { isAtLeast18 } = require("./age-eligibility");
 const { generateTotpSecret, verifyTotp, encryptSecret, decryptSecret, recoveryCode, provisioningUri } = require("./mfa");
 
@@ -151,6 +152,7 @@ function requirePermission(permissionKey) {
 }
 
 app.use("/api/workspace", createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }));
+app.use("/api/messages", createMessagesRouter({ pool, requireAuth, asyncRoute, audit }));
 
 app.get("/api/public/projects", asyncRoute(async (req, res) => {
   const q = String(req.query.q || "").trim().slice(0, 80);

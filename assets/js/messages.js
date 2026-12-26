@@ -1,0 +1,200 @@
+(() => {
+  "use strict";
+  const apiBase = String(window.LINKUP_API_BASE_URL || "").replace(/\/$/, "");
+  const $ = (s) => document.querySelector(s);
+  const state = { conversations: [], activeId: null, activeUser: null, poll: null, busy: false };
+  let csrfToken = "";
+
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+  function status(message, kind = "info") {
+    const el = $("#message-status");
+    el.textContent = message;
+    el.dataset.kind = kind;
+    el.hidden = !message;
+  }
+  async function request(path, options = {}) {
+    if (!apiBase) throw new Error("Messaging API is not configured.");
+    const method = (options.method || "GET").toUpperCase();
+    const headers = { Accept: "application/json", ...(options.headers || {}) };
+    if (options.body) headers["Content-Type"] = "application/json";
+    if (method !== "GET") {
+      if (!csrfToken) {
+        const r = await fetch(apiBase + "/api/auth/csrf", { credentials: "include", headers: { Accept: "application/json" } });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.csrfToken) throw new Error(d.error || "Could not initialize secure request protection.");
+        csrfToken = d.csrfToken;
+      }
+      headers["X-CSRF-Token"] = csrfToken;
+    }
+    const response = await fetch(apiBase + path, { ...options, method, headers, credentials: "include", body: options.body ? JSON.stringify(options.body) : undefined });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+    return data;
+  }
+  function renderConversations() {
+    const list = $("#conversation-list");
+    if (!state.conversations.length) {
+      list.innerHTML = '<div class="message-empty-small">No conversations yet. Start by messaging one of your connections.</div>';
+      return;
+    }
+    list.innerHTML = state.conversations.map(c => `
+      <button class="conversation-row ${c.id === state.activeId ? "active" : ""}" type="button" data-open-conversation="${escapeHtml(c.id)}">
+        <span class="conversation-avatar">${escapeHtml((c.display_name || c.username || "?").slice(0,1).toUpperCase())}</span>
+        <span class="conversation-copy"><strong>${escapeHtml(c.display_name || c.username)}</strong><small>${escapeHtml(c.last_message || c.headline || "Start a conversation")}</small></span>
+        ${Number(c.unread_count) ? '<span class="unread-pill">'+Number(c.unread_count)+'</span>' : ""}
+      </button>`).join("");
+  }
+  async function loadConversations() {
+    const data = await request("/api/messages/conversations");
+    state.conversations = data.conversations || [];
+    renderConversations();
+    if (!state.activeId && state.conversations.length) await openConversation(state.conversations[0].id);
+  }
+  function renderMessages(messages) {
+    const container = $("#message-thread");
+    if (!messages.length) {
+      container.innerHTML = '<div class="message-empty">No messages here yet. Send the first message.</div>';
+      return;
+    }
+    container.innerHTML = messages.map(m => {
+      const mine = m.sender_user_id === window.LINKUP_CURRENT_USER_ID;
+      const body = m.deleted_at ? "This message was deleted." : m.body;
+      const time = new Date(m.created_at).toLocaleString([], { dateStyle:"medium", timeStyle:"short" });
+      return `<article class="message-bubble ${mine ? "mine" : ""}">
+        <div class="message-author">${mine ? "You" : escapeHtml(m.sender_name)}</div>
+        <p>${escapeHtml(body)}</p>
+        <time datetime="${escapeHtml(m.created_at)}">${escapeHtml(time)}</time>
+        ${mine && !m.deleted_at ? '<button type="button" class="message-delete" data-delete-message="'+escapeHtml(m.id)+'">Delete</button>' : (!mine && !m.deleted_at ? '<button type="button" class="message-delete" data-report-message="'+escapeHtml(m.id)+'">Report</button>' : "")}
+      </article>`;
+    }).join("");
+    container.scrollTop = container.scrollHeight;
+  }
+  async function openConversation(id) {
+    state.activeId = id;
+    const c = state.conversations.find(x => x.id === id);
+    state.activeUser = c || null;
+    $("#active-contact-name").textContent = c ? c.display_name : "Conversation";
+    $("#active-contact-meta").textContent = c ? ("@" + c.username) : "";
+    $("#message-compose").hidden = Boolean(c && c.is_blocked);
+    if (c && c.is_blocked) status("Messaging is blocked between these accounts.", "info");
+    renderConversations();
+    await refreshThread();
+  }
+  async function refreshThread() {
+    if (!state.activeId || state.busy) return;
+    state.busy = true;
+    try {
+      const data = await request("/api/messages/conversations/" + encodeURIComponent(state.activeId) + "/messages");
+      renderMessages(data.messages || []);
+      await loadConversationSummaryOnly();
+    } catch (error) { status(error.message, "error"); }
+    finally { state.busy = false; }
+  }
+  async function loadConversationSummaryOnly() {
+    const data = await request("/api/messages/conversations");
+    state.conversations = data.conversations || [];
+    renderConversations();
+  }
+  async function startConversation(userId) {
+    const data = await request("/api/messages/conversations", { method:"POST", body:{ userId } });
+    await loadConversations();
+    await openConversation(data.conversationId);
+    $("#member-search-results").innerHTML = "";
+    $("#member-search").value = "";
+  }
+  async function searchPeople(q) {
+    const box = $("#member-search-results");
+    if (!q.trim()) { box.innerHTML = ""; return; }
+    const data = await request("/api/messages/people?q=" + encodeURIComponent(q));
+    box.innerHTML = data.people.length ? data.people.map(p => `
+      <button type="button" class="contact-result" data-start-conversation="${escapeHtml(p.user_id)}">
+        <strong>${escapeHtml(p.display_name)}</strong><small>@${escapeHtml(p.username)} · ${escapeHtml(p.headline || "Connected member")}</small>
+      </button>`).join("") : '<div class="message-empty-small">No connected members match that search.</div>';
+  }
+  $("#message-compose").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const field = $("#message-input");
+    const body = field.value.trim();
+    if (!body || !state.activeId) return;
+    const send = $("#message-send");
+    send.disabled = true;
+    try {
+      await request("/api/messages/conversations/" + encodeURIComponent(state.activeId) + "/messages", { method:"POST", body:{ body } });
+      field.value = "";
+      await refreshThread();
+    } catch (error) { status(error.message, "error"); }
+    finally { send.disabled = false; }
+  });
+  $("#conversation-list").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-open-conversation]");
+    if (button) openConversation(button.dataset.openConversation).catch(e => status(e.message,"error"));
+  });
+  $("#member-search-results").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-start-conversation]");
+    if (button) startConversation(button.dataset.startConversation).catch(e => status(e.message,"error"));
+  });
+  $("#member-search").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => searchPeople($("#member-search").value).catch(e => status(e.message,"error")), 250);
+  });
+  let searchTimer;
+  $("#message-thread").addEventListener("click", async (event) => {
+    const remove = event.target.closest("[data-delete-message]");
+    const report = event.target.closest("[data-report-message]");
+    if (remove) {
+      if (!confirm("Delete this message for everyone in the conversation?")) return;
+      try {
+        await request("/api/messages/messages/" + encodeURIComponent(remove.dataset.deleteMessage), { method:"DELETE" });
+        await refreshThread();
+      } catch (error) { status(error.message,"error"); }
+      return;
+    }
+    if (report) {
+      const reason = prompt("Report reason: spam, harassment, hate, threats, inappropriate, or other", "other");
+      if (!reason) return;
+      const normalized = reason.trim().toLowerCase();
+      if (!["spam","harassment","hate","threats","inappropriate","other"].includes(normalized)) {
+        status("Enter one of the listed report reasons.", "error");
+        return;
+      }
+      const details = prompt("Additional details (optional):", "") || "";
+      try {
+        await request("/api/messages/messages/" + encodeURIComponent(report.dataset.reportMessage) + "/report", { method:"POST", body:{ reason:normalized, details } });
+        status("Message report submitted for review.", "success");
+      } catch (error) { status(error.message,"error"); }
+    }
+  });
+  $("#block-contact").addEventListener("click", async () => {
+    if (!state.activeUser || !confirm("Block this member? They will no longer be able to message you.")) return;
+    try {
+      await request("/api/messages/blocks/" + encodeURIComponent(state.activeUser.user_id), { method:"POST" });
+      status("Member blocked. Messaging between these accounts is disabled.", "success");
+      $("#message-compose").hidden = true;
+      if (state.activeUser) state.activeUser.is_blocked = true;
+    } catch (error) { status(error.message,"error"); }
+  });
+  $("#report-contact").addEventListener("click", () => status("Use Report beside a specific incoming message to submit it for review.", "info"));
+  async function init() {
+    try {
+      const auth = await fetch(apiBase + "/api/auth/me", { credentials:"include", headers:{Accept:"application/json"} });
+      if (!auth.ok) { window.location.replace("login.html"); return; }
+      const user = await auth.json();
+      window.LINKUP_CURRENT_USER_ID = user.user?.id || user.id || "";
+      await loadConversations();
+      state.poll = setInterval(() => {
+        loadConversationSummaryOnly().catch(() => {});
+        refreshThread().catch(() => {});
+      }, 6000);
+    } catch (error) { status(error.message, "error"); }
+  }
+  window.addEventListener("beforeunload", () => { if (state.poll) clearInterval(state.poll); });
+  $("#logout-link").addEventListener("click", async () => {
+    try {
+      await request("/api/auth/logout", { method:"POST", body:{} });
+    } catch (_) {}
+    window.location.replace("login.html");
+  });
+  init();
+})();

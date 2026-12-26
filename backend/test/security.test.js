@@ -22,11 +22,10 @@ test("stored token hashes are fixed-length lowercase SHA-256 hex", () => {
   assert.notEqual(digest, hashStoredToken("different-session-token"));
 });
 
-test("CSRF tokens validate only for their originating nonce", () => {
-  const nonce = randomToken();
-  const csrf = csrfTokenForNonce(nonce);
-  assert.equal(verifyCsrf(nonce, csrf), true);
-  assert.equal(verifyCsrf("another-nonce", csrf), false);
-  assert.equal(verifyCsrf(nonce, "invalid-token"), false);
-  assert.equal(verifyCsrf("", csrf), false);
+test("signed CSRF tokens validate and reject tampering", () => {
+  const csrf = csrfTokenForNonce(randomToken());
+  assert.equal(verifyCsrf(csrf), true);
+  assert.equal(verifyCsrf(csrf + "tampered"), false);
+  assert.equal(verifyCsrf("invalid-token"), false);
+  assert.equal(verifyCsrf(""), false);
 });
