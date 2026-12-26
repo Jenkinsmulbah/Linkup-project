@@ -68,3 +68,10 @@ CREATE TABLE IF NOT EXISTS linkup.message_attachments (
 );
 CREATE INDEX IF NOT EXISTS message_attachments_conversation_idx ON linkup.message_attachments(conversation_id,created_at DESC);
 GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE linkup.message_attachments TO linkup_api;
+
+-- Allow voice-message audio formats in private direct-message attachments.
+ALTER TABLE linkup.message_attachments DROP CONSTRAINT IF EXISTS message_attachments_type_check;
+ALTER TABLE linkup.message_attachments ADD CONSTRAINT message_attachments_type_check
+  CHECK(mime_type IN ('image/jpeg','image/png','image/webp','application/pdf','text/plain',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'audio/webm','audio/mp4','audio/ogg','audio/mpeg'));
