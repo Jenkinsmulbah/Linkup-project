@@ -387,3 +387,6 @@
  #community-room.community-room{height:calc(100dvh - 150px);max-height:calc(100dvh - 150px);min-height:440px;overflow:hidden}
  .community-room-layout{flex:1;overflow-y:auto;overscroll-behavior:contain}
 }
+
+.community-member-list .community-member-name{padding:11px 12px;border-bottom:1px solid var(--line);color:var(--ink);font-size:.9rem;font-weight:600}
+.community-member-list .community-member-name:last-child{border-bottom:0}
