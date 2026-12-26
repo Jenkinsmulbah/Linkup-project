@@ -112,11 +112,13 @@
                     <section id="voice-recording-panel" class="voice-recording-panel" hidden aria-live="polite">
                       <div class="voice-recording-top"><span class="voice-recording-dot"></span><strong>Recording voice message</strong><time id="voice-recording-time">0:00</time></div>
                       <canvas id="voice-recording-waveform" width="300" height="38" aria-label="Live audio waveform"></canvas>
+                      <audio id="voice-recording-preview" class="voice-recording-preview" controls preload="metadata" hidden></audio>
                       <p id="voice-recording-hint">Hold the microphone to record · Slide up to lock</p>
                       <div class="voice-recording-actions">
                         <button type="button" id="voice-cancel" class="voice-delete-button">Delete</button>
                         <button type="button" id="voice-pause" class="voice-pause-button">Pause</button>
-                        <button type="button" id="voice-send" class="voice-send-button">Send voice</button>
+                        <button type="button" id="voice-stop" class="voice-stop-button">Stop &amp; preview</button>
+                        <button type="button" id="voice-send" class="voice-send-button" hidden>Send voice</button>
                       </div>
                     </section>
                     <button class="composer-icon-button composer-send-button" id="message-send" type="submit" aria-label="Send message" title="Send message" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-7 18-3-7-8-3Z"/><path d="m11 14 5-5"/></svg></button>
