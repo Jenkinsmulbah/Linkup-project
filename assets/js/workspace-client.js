@@ -252,6 +252,7 @@
     $("#community-menu").hidden=true;
     $("#community-menu-trigger").setAttribute("aria-expanded","false");
     $("#community-members-panel").hidden=true;
+    room.classList.remove("members-screen-open");
     $("#community-room-title").textContent=name||"Community";
     $("#community-room-description").textContent=description||"";
     const rulesNode=$("#community-room-rules");
@@ -284,9 +285,12 @@
         request("/api/workspace/communities/"+encodeURIComponent(id)+"/members")
       ]);
       $("#community-channel-list").innerHTML=channels.channels.map(ch=>'<button class="btn btn-secondary btn-small" type="button" data-community-channel="'+escapeHtml(ch.id)+'" data-channel-name="'+escapeHtml(ch.name)+'">'+escapeHtml(ch.name)+'</button>').join("");
-      $("#community-room-member-count").textContent="Community space";
-      $("#community-menu-members").textContent="View members ("+members.members.length+")";
-      $("#community-member-list").innerHTML=members.members.length?members.members.map(m=>'<div class="community-member-name">'+escapeHtml(m.display_name||m.username)+'</div>').join(""):'<div class="empty-state">No members found.</div>';
+      const memberTotal=Number(members.total ?? members.members.length);
+      $("#community-room-member-count").textContent=memberTotal+" "+(memberTotal===1?"member":"members");
+      $("#community-menu-members").textContent="View members ("+memberTotal+")";
+      renderCommunityMembers(members.members);
+      $("#community-members-summary").textContent=memberTotal+" "+(memberTotal===1?"member":"members")+" in this community";
+      $("#community-member-search").value="";
       if(channels.channels.length){
         const first=channels.channels[0];
         const firstChannelButton=$("#community-channel-list [data-community-channel]");
@@ -298,6 +302,20 @@
         $("#community-post-feed").innerHTML='<div class="empty-state">No channels have been created yet.</div>';
       }
     }catch(error){alertMessage(error.message,"error");}
+  }
+
+  function renderCommunityMembers(members) {
+    const target=$("#community-member-list");
+    const query=String($("#community-member-search").value||"").trim().toLowerCase();
+    const filtered=members.filter(m=>(String(m.display_name||"")+" "+String(m.username||"")).toLowerCase().includes(query));
+    target.innerHTML=filtered.length?filtered.map(m=>{
+      const name=m.display_name||m.username||"LINKUP member";
+      const role=String(m.role||"member");
+      return '<a class="community-member-entry" href="profile.html?id='+encodeURIComponent(m.user_id)+'" aria-label="View '+escapeHtml(name)+' profile">'+
+        '<span class="community-member-avatar" aria-hidden="true">'+escapeHtml(window.LINKUP_AVATAR.initials(name,m.username))+'</span>'+
+        '<span class="community-member-entry-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(m.username||"member")+(m.headline?" · "+escapeHtml(m.headline):"")+'</small></span>'+
+        '<span class="community-member-role">'+escapeHtml(role)+'</span><span class="community-member-chevron" aria-hidden="true">›</span></a>';
+    }).join(""):'<div class="empty-state">'+(query?"No members match that search.":"No members found.")+'</div>';
   }
 
   async function loadCommunityPosts(channelId) {
@@ -521,7 +539,13 @@
     }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
-  $("#community-members-close").addEventListener("click",()=>{$("#community-members-panel").hidden=true;});
+  $("#community-members-close").addEventListener("click",()=>{
+    $("#community-members-panel").hidden=true;
+    $("#community-room").classList.remove("members-screen-open");
+  });
+  $("#community-member-search").addEventListener("input",()=>{
+    request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/members").then(data=>renderCommunityMembers(data.members)).catch(error=>alertMessage(error.message,"error"));
+  });
   $("#community-room-close").addEventListener("click",()=>{ $("#community-room").hidden=true; $("#community-room").closest("[data-workspace-view]").classList.remove("community-room-open"); $("#community-menu").hidden=true; activeCommunity=null; activeCommunityChannel=null; });
   $("#community-menu-trigger").addEventListener("click",()=>{
     const menu=$("#community-menu"),open=menu.hidden;
@@ -534,7 +558,14 @@
     const tool=action.dataset.communityTool;
     $("#community-menu").hidden=true;
     $("#community-menu-trigger").setAttribute("aria-expanded","false");
-    if(tool==="members"){const panel=$("#community-members-panel");panel.hidden=!panel.hidden;if(!panel.hidden)panel.scrollIntoView({behavior:"smooth",block:"nearest"});return;}
+    if(tool==="members"){
+      const panel=$("#community-members-panel");
+      panel.hidden=false;
+      $("#community-room").classList.add("members-screen-open");
+      $("#community-member-search").value="";
+      panel.scrollIntoView({behavior:"smooth",block:"start"});
+      return;
+    }
     if(tool==="rules"){const rules=$("#community-room-rules");rules.hidden=!rules.hidden;return;}
     if(tool==="reports"){$("#community-report-load").click();return;}
     const targets={settings:"#community-settings-form",invite:"#community-invite-form",channels:"#community-channel-form"};
