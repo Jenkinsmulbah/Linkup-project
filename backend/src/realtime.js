@@ -7,7 +7,7 @@ function readCookie(header, name) {
   for (const item of String(header || "").split(";")) {
     const separator = item.indexOf("=");
     if (separator < 0) continue;
-    if (item.slice(0, separator).trim() === name) return decodeURIComponent(item.slice(separator + 1).trim());
+    if (item.slice(0, separator).trim() === name) { try { return decodeURIComponent(item.slice(separator + 1).trim()); } catch { return ""; } }
   }
   return "";
 }
@@ -86,7 +86,7 @@ function attachRealtime(server, { pool, allowedOrigins }) {
 
   async function upgrade(req, socket, head) {
     const pathname = new URL(req.url, "http://localhost").pathname;
-    if (pathname !== "/api/realtime") return;
+    if (pathname !== "/api/realtime") { socket.destroy(); return; }
     const origin = req.headers.origin || "";
     if (!allowedOrigins.includes(origin)) {
       socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
