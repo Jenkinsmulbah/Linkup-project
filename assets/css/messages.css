@@ -133,4 +133,4 @@
 #member-profile-content>p{font-size:.86rem;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:760px){.active-members-list{padding-left:13px}.member-profile-dialog{padding:21px 17px}}
 
-.conversation-copy small.conversation-preview{display:block;-webkit-line-clamp:unset;max-height:none;overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.42}
+.conversation-row{min-width:0}\n.conversation-copy{min-width:0;flex:1 1 0%;overflow:hidden}\n.conversation-copy strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.conversation-copy small.conversation-preview{display:block;min-width:0;max-width:100%;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;line-height:1.42}\n.unread-pill{flex:0 0 auto;margin-left:auto}\n.contact-result{min-width:0;overflow:hidden}\n.contact-result strong,.contact-result small{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
