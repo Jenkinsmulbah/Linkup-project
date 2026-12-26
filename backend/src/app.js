@@ -7,9 +7,9 @@ const { z } = require("zod");
 const config = require("./config");
 const { pool } = require("./db");
 const {
-  SESSION_COOKIE, CSRF_COOKIE, randomToken, hashStoredToken,
+  SESSION_COOKIE, randomToken, hashStoredToken,
   csrfTokenForNonce, verifyCsrf, hashPassword, verifyPassword,
-  setSessionCookie, clearSessionCookie, clearCsrfCookie
+  setSessionCookie, clearSessionCookie
 } = require("./security");
 const { sendVerificationEmail, sendPasswordResetEmail } = require("./mailer");
 const { createWorkspaceRouter } = require("./workspace");
@@ -62,9 +62,8 @@ function audit(db, { actorUserId = null, subjectUserId = null, eventType, outcom
 }
 
 function requireCsrf(req, res, next) {
-  const nonce = req.cookies[CSRF_COOKIE];
   const submitted = req.get("X-CSRF-Token");
-  if (!verifyCsrf(nonce, submitted)) {
+  if (!verifyCsrf(submitted)) {
     return res.status(403).json({ error: "CSRF validation failed. Refresh the page and try again." });
   }
   next();
@@ -224,15 +223,8 @@ app.get("/api/health", asyncRoute(async (_req, res) => {
   res.json({ status: "ok", service: "linkup-auth-api", database: "connected" });
 }));
 
-app.get("/api/auth/csrf", (req, res) => {
+app.get("/api/auth/csrf", (_req, res) => {
   const nonce = randomToken();
-  res.cookie(CSRF_COOKIE, nonce, {
-    httpOnly: true,
-    secure: config.cookieSecure,
-    sameSite: "none",
-    path: "/",
-    maxAge: 2 * 60 * 60 * 1000
-  });
   res.set("Cache-Control", "no-store");
   res.json({ csrfToken: csrfTokenForNonce(nonce) });
 });
