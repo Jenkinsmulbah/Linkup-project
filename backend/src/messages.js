@@ -55,7 +55,8 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
         mp.headline,
         last_message.body AS last_message,
         last_message.created_at AS last_message_at,
-        COALESCE(unread.count,0)::int AS unread_count
+        COALESCE(unread.count,0)::int AS unread_count,
+        EXISTS (SELECT 1 FROM linkup.message_blocks b WHERE (b.blocker_user_id=$1 AND b.blocked_user_id=other_user.id) OR (b.blocker_user_id=other_user.id AND b.blocked_user_id=$1)) AS is_blocked
        FROM linkup.message_conversations c
        JOIN linkup.users other_user ON other_user.id =
          CASE WHEN c.participant_one_id=$1 THEN c.participant_two_id ELSE c.participant_one_id END
