@@ -263,6 +263,12 @@
   ["pointerup","pointercancel","pointerleave"].forEach(type => $("#conversation-list").addEventListener(type, () => clearTimeout(longPressTimer)));
   $("#conversation-list").addEventListener("click", event => { if(longPressUsed){event.preventDefault();event.stopImmediatePropagation();longPressUsed=false;} }, true);
   $("#active-members-list").addEventListener("click", event => { if(longPressUsed){event.preventDefault();event.stopImmediatePropagation();longPressUsed=false;} }, true);
+  $("#active-members-list").addEventListener("pointerdown", event => {
+    const row=event.target.closest("[data-open-conversation]"); if(!row || event.pointerType==="mouse")return;
+    longPressUsed=false; clearTimeout(longPressTimer);
+    longPressTimer=setTimeout(()=>{longPressUsed=true;const member=state.conversations.find(c=>c.id===row.dataset.openConversation);if(!member)return;state.contextUser=member;const menu=$("#member-context-menu");menu.innerHTML='<button data-member-action="open">Open conversation</button><button data-member-action="profile">View profile</button><button data-member-action="block">'+(member.is_blocked?"Unblock member":"Block member")+'</button>';menu.style.left="16px";menu.style.top="120px";menu.hidden=false;},550);
+  });
+  ["pointerup","pointercancel","pointerleave"].forEach(type=>$("#active-members-list").addEventListener(type,()=>clearTimeout(longPressTimer)));
   $("#conversation-list").addEventListener("contextmenu", event => {
     const row = event.target.closest("[data-open-conversation]");
     if (!row) return;
