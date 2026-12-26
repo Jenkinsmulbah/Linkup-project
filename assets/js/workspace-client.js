@@ -95,6 +95,16 @@
     loadRecentNotifications();
   }
 
+  async function refreshMessageBadge() {
+    const badge = $("#message-count");
+    if (!badge) return;
+    try {
+      const data = await request("/api/messages/conversations");
+      const count = (data.conversations || []).reduce((total, conversation) => total + Number(conversation.unread_count || 0), 0);
+      badge.textContent = count > 99 ? "99+" : String(count);
+      badge.hidden = count === 0;
+    } catch (_) {}
+  }
   async function loadSettings() {
     $("#account-username").textContent = currentUser.username || "—";
     $("#account-email").textContent = currentUser.email || "—";
@@ -143,7 +153,7 @@
       container.innerHTML = data.people.map(person => {
         const location = [person.city, person.country].filter(Boolean).join(", ");
         const tags = [...(person.skills || []), ...(person.interests || [])].slice(0, 7);
-        return '<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials" aria-hidden="true">' + escapeHtml(window.LINKUP_AVATAR.initials(person.display_name,person.username)) + '</div><div><h3>' + escapeHtml(person.display_name) + '</h3><div class="member-meta">@' + escapeHtml(person.username) + (location ? " · " + escapeHtml(location) : "") + '</div></div></div><p>' + escapeHtml(person.headline || "LINKUP member") + '</p><p>' + escapeHtml(person.bio || "This member has not added an introduction yet.") + '</p><div class="tag-row">' + tags.map(t => "<span>" + escapeHtml(t) + "</span>").join("") + '</div><div class="card-actions">' + (person.open_to_collaborate ? '<button class="btn btn-primary btn-small" data-connect="' + escapeHtml(person.user_id) + '">Connect</button>' : '<span class="member-meta">Not currently open to collaboration</span>') + '</div></article>';
+        return '<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials" aria-hidden="true">' + escapeHtml(window.LINKUP_AVATAR.initials(person.display_name,person.username)) + '</div><div><h3>' + escapeHtml(person.display_name) + '</h3><div class="member-meta">@' + escapeHtml(person.username) + (location ? " · " + escapeHtml(location) : "") + '</div></div></div><p>' + escapeHtml(person.headline || "LINKUP member") + '</p><p>' + escapeHtml(person.bio || "This member has not added an introduction yet.") + '</p><div class="tag-row">' + tags.map(t => "<span>" + escapeHtml(t) + "</span>").join("") + '</div><div class="card-actions">' + (person.connection_status === "accepted" ? '<a class="btn btn-secondary btn-small" href="messages.html">Connected · Message</a>' : person.connection_status === "pending" && person.connection_requester_id === currentUser.id ? '<span class="project-status">Request sent</span>' : person.connection_status === "pending" ? '<button class="btn btn-primary btn-small" data-respond="' + escapeHtml(person.connection_id) + '" data-status="accepted">Accept request</button>' : (person.open_to_collaborate ? '<button class="btn btn-primary btn-small" data-connect="' + escapeHtml(person.user_id) + '">Connect</button>' : '<span class="member-meta">Not currently open to collaboration</span>')) + '</div></article>';
       }).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
@@ -403,6 +413,9 @@
       currentUser = data.user;
       const overview = await request("/api/workspace/overview");
       renderOverview(overview);
+      refreshMessageBadge();
+      window.setInterval(refreshMessageBadge, 12000);
+      window.addEventListener("focus", refreshMessageBadge);
     } catch (error) {
       if (!location.href.includes("login.html")) alertMessage(error.message, "error");
     }
