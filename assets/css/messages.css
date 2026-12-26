@@ -179,9 +179,9 @@
 @keyframes composer-record-pulse{50%{opacity:.55}}
 @media(max-width:760px){
  .messenger-shell{height:calc(var(--chat-visual-height,100dvh) - var(--header,66px))}
- .messenger-chat{padding:0 8px calc(0px + env(safe-area-inset-bottom))}
+ .messenger-chat{padding:0 8px 0}
  .message-thread{padding-bottom:10px}
- .message-compose{gap:1px;padding:8px 0 calc(7px + env(safe-area-inset-bottom))}
+ .message-compose{gap:1px;padding:8px 0 env(safe-area-inset-bottom)}
  .composer-icon-button{width:31px;height:38px;flex-basis:31px}
  .composer-icon-button svg{width:21px;height:21px}
  .composer-field{padding-left:11px;padding-right:5px}
