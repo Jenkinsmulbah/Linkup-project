@@ -10,6 +10,9 @@ on:
       - "assets/js/auth-client.js"
       - "assets/js/auth-config.js"
       - "assets/js/workspace-client.js"
+      - "assets/js/messages.js"
+      - "messages.html"
+      - "assets/css/messages.css"
       - "assets/js/site.js"
       - "workspace.html"
       - "projects.html"
@@ -64,6 +67,7 @@ jobs:
           node --check assets/js/auth-client.js
           node --check assets/js/auth-config.js
           node --check assets/js/workspace-client.js
+          node --check assets/js/messages.js
           node --check assets/js/site.js
           node --check sw.js
       - name: Run unit tests
