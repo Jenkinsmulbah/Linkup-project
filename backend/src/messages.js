@@ -255,9 +255,11 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
     if(!result.rowCount) return res.status(404).json({error:"Attachment not found."});
     const file=result.rows[0];
     const safeName=file.file_name.replace(/[^A-Za-z0-9._ -]/g,"_").replace(/["\\]/g,"_").slice(0,120)||"attachment";
+    const inlineImage = req.query.inline === "1" && ["image/jpeg","image/png","image/webp"].includes(String(file.mime_type).toLowerCase());
     res.set("Content-Type",file.mime_type);
     res.set("Content-Length",String(file.size_bytes));
-    res.set("Content-Disposition",'attachment; filename="'+safeName+'"');
+    const inlineAudio = req.query.inline === "1" && ["audio/webm","audio/mp4","audio/ogg","audio/mpeg"].includes(String(file.mime_type).toLowerCase());
+    res.set("Content-Disposition", ((inlineImage || inlineAudio) ? "inline" : "attachment") + "; filename=\"" + safeName + "\"");
     res.set("X-Content-Type-Options","nosniff");
     res.set("Cache-Control","private, no-store");
     res.send(file.content);

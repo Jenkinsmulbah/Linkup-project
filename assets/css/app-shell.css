@@ -291,3 +291,45 @@ body.chat-open .workspace-content.chat-workspace>.workspace-alert{top:8px}
     z-index:40;
   }
 }
+
+
+/* WhatsApp-style voice notes: recording controls and compact in-chat player. */
+.voice-recording-panel{position:absolute;z-index:60;left:8px;right:8px;bottom:calc(100% + 8px);padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:0 12px 35px #0003;color:var(--ink)}
+.voice-recording-panel[hidden]{display:none}
+.voice-recording-top{display:flex;align-items:center;gap:8px;font-size:.78rem}
+.voice-recording-top time{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+.voice-recording-dot{width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 4px #e5484d22;animation:voice-pulse 1.2s infinite}
+@keyframes voice-pulse{50%{opacity:.35}}
+.voice-recording-panel canvas{display:block;width:100%;height:38px;margin:10px 0;color:var(--blue)}
+.voice-recording-panel p{margin:0 0 10px;color:var(--muted);font-size:.7rem}
+.voice-recording-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.voice-recording-actions button{min-height:36px;padding:7px 12px;border:1px solid var(--line);border-radius:20px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:.72rem;font-weight:750}
+.voice-recording-actions .voice-send-button{border-color:var(--blue);background:var(--blue);color:#fff}
+.voice-recording-panel.will-cancel{border-color:#dc4545;background:color-mix(in srgb,#dc4545 9%,var(--surface))}
+.composer-mic-button.is-recording{background:#e5484d!important;color:#fff!important;touch-action:none}
+.composer-mic-button.is-locked{opacity:.65}
+.message-compose{position:relative}
+.message-voice-note{display:flex;align-items:center;gap:10px;width:min(100%,340px);max-width:100%;padding:10px;border:1px solid var(--line);border-radius:16px;background:var(--surface-2);color:var(--ink)}
+.voice-play-button{width:38px;height:38px;flex:0 0 38px;border:0;border-radius:50%;background:var(--blue);color:#fff;font-size:1rem;cursor:pointer}
+.voice-player-main{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.voice-seek{width:100%;height:18px;margin:0;accent-color:var(--blue);cursor:pointer}
+.voice-player-time{font-size:.66rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.voice-speed-button{flex:0 0 auto;padding:5px 7px;border:0;border-radius:8px;background:transparent;color:var(--blue);font:inherit;font-size:.72rem;font-weight:800;cursor:pointer}
+
+
+/* Inline image attachments in direct-message bubbles. */
+.message-image-attachment{display:block;width:min(100%,360px);max-width:100%;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);text-decoration:none;color:var(--muted)}
+.message-image-attachment img{display:block;width:100%;max-height:420px;object-fit:cover;background:var(--surface-2)}
+.message-image-attachment small{display:block;padding:6px 9px;font-size:.68rem;overflow-wrap:anywhere}
+.message-image-attachment:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+
+.voice-recording-panel.is-holding .voice-recording-actions{display:none}
+.voice-recording-preview{display:block;width:100%;height:38px;margin:10px 0}
+.voice-recording-preview[hidden]{display:none}
+.voice-recording-actions .voice-stop-button{border-color:var(--blue);color:var(--blue)}
+
+.voice-waveform-wrap{position:relative;height:24px;display:flex;align-items:center}
+.voice-waveform{display:flex;width:100%;height:24px;align-items:center;justify-content:space-between;gap:2px;pointer-events:none}
+.voice-waveform i{display:block;flex:1;min-width:2px;max-width:4px;border-radius:4px;background:var(--muted);opacity:.62}
+.voice-waveform i.played{background:var(--blue);opacity:1}
+.voice-waveform-wrap .voice-seek{position:absolute;inset:0;width:100%;height:24px;margin:0;opacity:.015;cursor:pointer}
