@@ -264,13 +264,14 @@
 
   $("#message-attach").addEventListener("click",()=>$("#message-file").click());
   $("#message-file").addEventListener("change",async event=>{
-    const file=event.currentTarget.files?.[0];
+    const input=event.currentTarget;
+    const file=input.files?.[0];
     if(!file)return;
     if(file.size>5*1024*1024){status("Files must be 5 MB or smaller.","error");event.currentTarget.value="";return;}
     const button=$("#message-attach");button.disabled=true;status("Uploading "+file.name+"…");
     try{const conversationId=state.activeId;await uploadAttachment(file);status("File shared.","success");if(state.activeId===conversationId)await refreshThread({forceBottom:true});await loadConversationSummaryOnly();}
     catch(error){status(error.message,"error");}
-    finally{button.disabled=false;event.currentTarget.value="";}
+    finally{button.disabled=false;input.value="";}
   });
 
   let realtimeSocket=null,realtimeRetry=1000,realtimeTimer=null;
