@@ -3,7 +3,7 @@
   "name": "LINKUP — Meet. Connect. Build.",
   "short_name": "LINKUP",
   "description": "Discover people, connect around shared goals, and build meaningful projects together.",
-  "start_url": "./index.html",
+  "start_url": "./workspace.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b1424",

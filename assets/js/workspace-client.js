@@ -78,6 +78,26 @@
     if (sidebar) sidebar.classList.remove("more-open");
     const moreToggle = $(".mobile-more-toggle");
     if (moreToggle) moreToggle.setAttribute("aria-expanded", "false");
+    const content = $(".workspace-content");
+    if (content) content.classList.toggle("chat-workspace", name === "chats");
+    if (name !== "chats") {
+      document.body.classList.remove("chat-open");
+      $("#messenger-shell")?.classList.remove("chat-open");
+    }
+    const tabForView = ["notifications","announcements"].includes(name) ? "notifications"
+      : ["communities","discussions","resources","member-profile"].includes(name) ? "communities"
+      : ["projects","discover-projects","create-project"].includes(name) ? "projects"
+      : name === "chats" ? "chats" : name === "discover" ? "discover" : "";
+    document.querySelectorAll(".app-bottom-tab[data-view]").forEach(tab => {
+      const active = tab.dataset.view === tabForView;
+      tab.classList.toggle("active", active);
+      if (active) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    });
+    const appMenu = $("#app-menu");
+    const appMenuToggle = $("#app-menu-toggle");
+    if (appMenu) appMenu.hidden = true;
+    if (appMenuToggle) appMenuToggle.setAttribute("aria-expanded", "false");
 
     const loaders = {
       profile: loadProfile,
@@ -461,6 +481,7 @@
       currentUser = data.user;
       const overview = await request("/api/workspace/overview");
       renderOverview(overview);
+      switchView("discover");
       refreshMessageBadge();
       window.setInterval(refreshMessageBadge, 12000);
       window.addEventListener("focus", refreshMessageBadge);
@@ -517,7 +538,28 @@
     const memberProfileLink=target.closest("[data-member-profile-link]");
     if(memberProfileLink){event.preventDefault();openCommunityMemberProfile(memberProfileLink.dataset.memberId);return;}
 
-    const navButton = target.closest(".workspace-nav[data-view]");
+    const appMenu = $("#app-menu");
+    const appMenuToggle = $("#app-menu-toggle");
+    if (target.closest("#app-menu-toggle")) {
+      event.preventDefault();
+      if (appMenu) appMenu.hidden = !appMenu.hidden;
+      if (appMenuToggle) appMenuToggle.setAttribute("aria-expanded", String(appMenu && !appMenu.hidden));
+      return;
+    }
+    if (!target.closest(".app-menu-wrap") && appMenu && !appMenu.hidden) {
+      appMenu.hidden = true;
+      if (appMenuToggle) appMenuToggle.setAttribute("aria-expanded", "false");
+    }
+    if (target.closest("#global-search-button") || target.closest("#new-chat-button")) {
+      event.preventDefault();
+      switchView("chats");
+      window.setTimeout(() => {
+        const search = $("#member-search");
+        if (search) { search.focus(); search.scrollIntoView({block:"nearest",behavior:"smooth"}); }
+      }, 40);
+      return;
+    }
+    const navButton = target.closest(".workspace-nav[data-view], .app-menu-item[data-view], .app-bottom-tab[data-view]");
     if (navButton) {
       event.preventDefault();
       switchView(navButton.dataset.view);

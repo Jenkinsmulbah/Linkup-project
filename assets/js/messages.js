@@ -3,7 +3,7 @@
   const apiBase = String(window.LINKUP_API_BASE_URL || "").replace(/\/$/, "");
   const $ = (s) => document.querySelector(s);
   const shell = $("#messenger-shell");
-  const state = { conversations: [], activeId: null, activeUser: null, poll: null, threadRequest: 0, searchRequest: 0 };
+  const state = { conversations: [], activeId: null, activeUser: null, poll: null, threadRequest: 0, searchRequest: 0, filter: "all" };
   let csrfToken = "";
   let searchTimer;
 
@@ -39,21 +39,39 @@
     if (!response.ok) throw new Error(data.error || "The request could not be completed.");
     return data;
   }
+  function formatConversationTime(value) {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    const today = new Date();
+    const sameDay = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate();
+    return sameDay ? date.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}) : date.toLocaleDateString([], {month:"short",day:"numeric"});
+  }
   function renderConversations() {
     const list = $("#conversation-list");
-    if (!state.conversations.length) {
-      list.innerHTML = '<div class="message-empty-small">No conversations yet. Search for a connected member to start a chat.</div>';
+    const query = ($("#member-search")?.value || "").trim().toLowerCase();
+    let rows = state.conversations.slice();
+    if (state.filter === "unread") rows = rows.filter(c => Number(c.unread_count) > 0);
+    if (query) rows = rows.filter(c => [c.display_name,c.username,c.last_message,c.headline].join(" ").toLowerCase().includes(query));
+    if (state.filter === "groups") {
+      list.innerHTML = '<div class="message-empty-small">Group conversations are not available yet. LINKUP currently supports direct messages.</div>';
+      renderActiveMembers();
       return;
     }
-    list.innerHTML = state.conversations.map(c => {
+    if (!rows.length) {
+      list.innerHTML = '<div class="message-empty-small">' + (state.filter === "unread" ? "You have no unread chats." : query ? "No chats match that search." : "No conversations yet. Use New chat to find a connection.") + '</div>';
+      renderActiveMembers();
+      return;
+    }
+    list.innerHTML = rows.map(c => {
       const name = c.display_name || c.username || "Member";
       const preview = String(c.last_message || c.headline || "Start a conversation");
-      const previewText = preview;
+      const time = formatConversationTime(c.last_message_at || c.updated_at || c.created_at);
       return `
-      <button class="conversation-row ${c.id === state.activeId ? "active" : ""}" type="button" data-open-conversation="${escapeHtml(c.id)}">
+      <button class="conversation-row ${c.id === state.activeId ? "active" : ""}" type="button" data-open-conversation="${escapeHtml(c.id)}" aria-label="Open chat with ${escapeHtml(name)}">
         <span class="conversation-avatar">${escapeHtml(initials(name))}</span>
-        <span class="conversation-copy"><strong>${escapeHtml(name)}</strong><small class="conversation-preview">${escapeHtml(previewText)}</small></span>
-        ${Number(c.unread_count) ? '<span class="unread-pill">'+Number(c.unread_count)+'</span>' : ""}
+        <span class="conversation-copy"><strong>${escapeHtml(name)}</strong><small class="conversation-preview">${escapeHtml(preview)}</small></span>
+        <span class="conversation-meta"><time>${escapeHtml(time)}</time>${Number(c.unread_count) ? '<span class="unread-pill">'+Number(c.unread_count)+'</span>' : ""}</span>
       </button>`;
     }).join("");
     renderActiveMembers();
@@ -111,6 +129,7 @@
     if (c && c.is_blocked) status("Messaging is blocked between these accounts.", "info");
     else status("");
     shell.classList.add("chat-open");
+    document.body.classList.add("chat-open");
     renderConversations();
     await refreshThread({ forceBottom: true });
   }
@@ -314,7 +333,19 @@
   $("#member-search").addEventListener("input", () => {
     clearTimeout(searchTimer);
     ++state.searchRequest;
+    renderConversations();
     searchTimer = setTimeout(() => searchPeople($("#member-search").value).catch(e => status(e.message,"error")), 250);
+  });
+  $("#chat-filters").addEventListener("click", event => {
+    const button = event.target.closest("[data-chat-filter]");
+    if (!button) return;
+    state.filter = button.dataset.chatFilter;
+    $("#chat-filters").querySelectorAll("[data-chat-filter]").forEach(chip => {
+      const active = chip === button;
+      chip.classList.toggle("active", active);
+      chip.setAttribute("aria-pressed", String(active));
+    });
+    renderConversations();
   });
   $("#message-thread").addEventListener("click", async (event) => {
     const remove = event.target.closest("[data-delete-message]");
@@ -378,7 +409,20 @@
   });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeChatMenu(); });
   try { applyChatTheme(localStorage.getItem("linkup-chat-theme") || "default"); } catch (_) { applyChatTheme("default"); }
-  $("#mobile-inbox-back").addEventListener("click", () => shell.classList.remove("chat-open"));
+  $("#mobile-inbox-back").addEventListener("click", () => {
+    ++state.threadRequest;
+    state.activeId = null;
+    state.activeUser = null;
+    shell.classList.remove("chat-open");
+    document.body.classList.remove("chat-open");
+    closeChatMenu();
+    $("#active-contact-name").textContent = "Choose a conversation";
+    $("#active-contact-meta").textContent = "Your direct conversations appear here.";
+    $("#active-contact-avatar").textContent = "?";
+    $("#message-compose").hidden = true;
+    $("#message-thread").innerHTML = '<div class="message-empty"><span class="empty-chat-icon">↗</span><strong>Your conversations, in one place</strong><span>Select a chat to open the conversation.</span></div>';
+    renderConversations();
+  });
   async function init() {
     try {
       const auth = await fetch(apiBase + "/api/auth/me", { credentials:"include", headers:{Accept:"application/json"} });
@@ -402,7 +446,8 @@
     refreshThread().catch(() => {});
   });
   window.addEventListener("beforeunload", () => { if (state.poll) clearInterval(state.poll); if (state.presencePoll) clearInterval(state.presencePoll); });
-  $("#logout-link").addEventListener("click", async () => {
+  const legacyLogout = $("#logout-link");
+  if (legacyLogout) legacyLogout.addEventListener("click", async () => {
     try { await request("/api/auth/logout", { method:"POST", body:{} }); } catch (_) {}
     window.location.replace("login.html");
   });
