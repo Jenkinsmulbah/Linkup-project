@@ -51,3 +51,20 @@ CREATE INDEX IF NOT EXISTS message_reports_status_idx ON linkup.message_reports 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   linkup.message_conversations, linkup.messages, linkup.message_blocks, linkup.message_reports
 TO linkup_api;
+
+-- Phase 2.3: private direct-message attachments (5 MB per file).
+CREATE TABLE IF NOT EXISTS linkup.message_attachments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  message_id uuid NOT NULL UNIQUE REFERENCES linkup.messages(id) ON DELETE CASCADE,
+  conversation_id uuid NOT NULL REFERENCES linkup.message_conversations(id) ON DELETE CASCADE,
+  uploaded_by_user_id uuid NOT NULL REFERENCES linkup.users(id) ON DELETE CASCADE,
+  file_name varchar(120) NOT NULL,
+  mime_type varchar(120) NOT NULL,
+  size_bytes integer NOT NULL,
+  content bytea NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT message_attachments_size_check CHECK(size_bytes BETWEEN 1 AND 5242880),
+  CONSTRAINT message_attachments_type_check CHECK(mime_type IN ('image/jpeg','image/png','image/webp','application/pdf','text/plain','application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+);
+CREATE INDEX IF NOT EXISTS message_attachments_conversation_idx ON linkup.message_attachments(conversation_id,created_at DESC);
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE linkup.message_attachments TO linkup_api;
