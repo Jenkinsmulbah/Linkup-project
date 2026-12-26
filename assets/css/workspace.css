@@ -404,3 +404,27 @@
 .community-create-back{display:inline-flex;align-items:center;gap:8px;margin:0 0 18px;padding:8px 0;border:0;background:transparent;color:var(--blue);font:inherit;font-size:.84rem;font-weight:700;cursor:pointer}
 .community-create-back svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:720px){.community-browse-heading{flex-direction:row!important;align-items:center!important}.community-browse-heading>div{min-width:0}.community-create-launch{width:44px;height:44px;flex-basis:44px}.community-create-screen .workspace-panel{padding:17px}}
+
+
+/* Community creation screen: explicit layout and mobile-safe form styling. */
+#community-create-screen[hidden]{display:none!important}
+#community-create-screen:not([hidden]){display:block!important;width:100%;max-width:1040px;margin:0 auto}
+#community-create-screen .community-create-screen-heading{display:block;width:100%;margin:0 0 22px}
+#community-create-screen .community-create-screen-heading .community-create-back{width:auto;min-height:40px}
+#community-create-screen .community-create-screen-heading .eyebrow{display:block;margin-top:4px}
+#community-create-screen .workspace-panel{display:block;width:100%;max-width:none;margin:0;padding:clamp(18px,3vw,30px);border:1px solid var(--line);border-radius:16px;background:var(--surface);box-sizing:border-box}
+#community-create-screen .workspace-panel>h2{margin:0 0 20px;font-size:1.15rem}
+#community-create-screen .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#community-create-screen .form-grid>label{min-width:0}
+#community-create-screen input,#community-create-screen textarea,#community-create-screen select{box-sizing:border-box;max-width:100%;min-width:0}
+#community-create-screen .form-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+#community-create-screen .form-footer .btn{flex:0 0 auto}
+@media(max-width:720px){
+  #community-create-screen{padding:0 1px}
+  #community-create-screen .community-create-screen-heading{margin-bottom:16px}
+  #community-create-screen .community-create-screen-heading h2{font-size:1.55rem}
+  #community-create-screen .workspace-panel{padding:17px 14px}
+  #community-create-screen .form-grid{grid-template-columns:minmax(0,1fr);gap:15px}
+  #community-create-screen .form-footer{align-items:stretch;flex-direction:column}
+  #community-create-screen .form-footer .btn{width:100%}
+}
