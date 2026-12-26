@@ -339,20 +339,39 @@
     }
   }
 
-  $(".workspace-nav[data-view]").forEach(button => button.addEventListener("click", () => {
-    switchView(button.dataset.view);
-    const sidebar = $(".workspace-sidebar");
-    sidebar.classList.remove("more-open");
-    const more = $(".mobile-more-toggle");
-    if (more) more.setAttribute("aria-expanded", "false");
-  }));
-  const mobileMore = $(".mobile-more-toggle");
-  if (mobileMore) mobileMore.addEventListener("click", () => {
-    const sidebar = $(".workspace-sidebar");
-    const open = sidebar.classList.toggle("more-open");
-    mobileMore.setAttribute("aria-expanded", String(open));
-  });
-  $("[data-go-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.goView)));
+  // Capture navigation clicks at document level so nested SVG/icon taps and
+  // dynamically rendered controls follow the same reliable navigation path.
+  document.addEventListener("click", event => {
+    const target = event.target instanceof Element ? event.target : event.target.parentElement;
+    if (!target) return;
+
+    const navButton = target.closest(".workspace-nav[data-view]");
+    if (navButton) {
+      event.preventDefault();
+      switchView(navButton.dataset.view);
+      const sidebar = $(".workspace-sidebar");
+      if (sidebar) sidebar.classList.remove("more-open");
+      const moreButton = $(".mobile-more-toggle");
+      if (moreButton) moreButton.setAttribute("aria-expanded", "false");
+      return;
+    }
+
+    const moreButton = target.closest(".mobile-more-toggle");
+    if (moreButton) {
+      event.preventDefault();
+      const sidebar = $(".workspace-sidebar");
+      if (!sidebar) return;
+      const open = sidebar.classList.toggle("more-open");
+      moreButton.setAttribute("aria-expanded", String(open));
+      return;
+    }
+
+    const shortcut = target.closest("[data-go-view]");
+    if (shortcut) {
+      event.preventDefault();
+      switchView(shortcut.dataset.goView);
+    }
+  }, true);
 
   $("#profile-preview-button").addEventListener("click", () => {
     const id = (profile && profile.user_id) || $("#profile-preview-button").dataset.profileId;
