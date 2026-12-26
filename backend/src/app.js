@@ -14,6 +14,7 @@ const {
 const { sendVerificationEmail, sendPasswordResetEmail } = require("./mailer");
 const { createWorkspaceRouter } = require("./workspace");
 const { isAtLeast18 } = require("./age-eligibility");
+const { generateTotpSecret, verifyTotp, encryptSecret, decryptSecret, recoveryCode, provisioningUri } = require("./mfa");
 
 const app = express();
 app.disable("x-powered-by");
@@ -83,7 +84,8 @@ const registerSchema = z.object({
 });
 const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(254),
-  password: z.string().min(1).max(128)
+  password: z.string().min(1).max(128),
+  totpCode: z.string().regex(/^\\d{6}$/).optional()
 });
 const emailSchema = z.object({ email: z.string().trim().email().max(254) });
 const resetSchema = z.object({
@@ -140,6 +142,11 @@ function requirePermission(permissionKey) {
       [req.auth.user_id, permissionKey]
     );
     if (!result.rowCount) return res.status(403).json({ error: "Insufficient permissions." });
+    const privileged = await pool.query("SELECT EXISTS (SELECT 1 FROM linkup.user_roles ur JOIN linkup.roles r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.role_key IN ('owner', 'admin')) AS is_privileged", [req.auth.user_id]);
+    if (privileged.rows[0]?.is_privileged) {
+      const mfa = await pool.query("SELECT enabled_at FROM linkup.user_mfa WHERE user_id = $1", [req.auth.user_id]);
+      if (!mfa.rowCount || !mfa.rows[0].enabled_at) return res.status(403).json({ error: "Set up authenticator-based MFA before using privileged tools.", code: "MFA_SETUP_REQUIRED" });
+    }
     next();
   });
 }
@@ -375,6 +382,15 @@ app.post("/api/auth/login", authLimiter, asyncRoute(async (req, res) => {
   if (!valid || user.status !== "active") {
     await audit(pool, { actorUserId: user?.id || null, subjectUserId: user?.id || null, eventType: "auth.login", outcome: "failure", req });
     return res.status(401).json({ error: "Invalid credentials or account not yet available." });
+  }
+  const enrolledMfa = await pool.query("SELECT secret_ciphertext, secret_iv, secret_tag FROM linkup.user_mfa WHERE user_id = $1 AND enabled_at IS NOT NULL", [user.id]);
+  if (enrolledMfa.rowCount) {
+    let validTotp = false;
+    try { validTotp = verifyTotp(decryptSecret(enrolledMfa.rows[0]), parsed.data.totpCode); } catch { validTotp = false; }
+    if (!validTotp) {
+      await audit(pool, { actorUserId: user.id, subjectUserId: user.id, eventType: "auth.login_mfa", outcome: "failure", req });
+      return res.status(401).json({ error: "A valid authenticator code is required.", code: "MFA_REQUIRED" });
+    }
   }
 
   const rawToken = randomToken();
