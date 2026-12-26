@@ -88,7 +88,7 @@
     $("#active-contact-name").textContent = name;
     $("#active-contact-meta").textContent = c ? ("@" + c.username) : "";
     $("#active-contact-avatar").textContent = initials(name);
-    $("#chat-block-action").textContent = c && c.is_blocked ? "Member blocked" : "Block member";
+    $("#chat-block-action").textContent = c && c.is_blocked ? "Unblock member" : "Block member";
     $("#message-compose").hidden = Boolean(c && c.is_blocked);
     if (c && c.is_blocked) status("Messaging is blocked between these accounts.", "info");
     else status("");
@@ -194,6 +194,7 @@
     const themes = ["default", "ocean", "violet", "warm"];
     const next = themes[(themes.indexOf(current) + 1) % themes.length];
     applyChatTheme(next);
+    status("Chat appearance changed to " + next + ".", "success");
   }
 
   $("#message-compose").addEventListener("submit", async (event) => {
@@ -256,12 +257,22 @@
     try {
       if (action === "report") reportLatestIncoming();
       if (action === "block") {
-        if (!state.activeUser || !confirm("Block this member? They will no longer be able to message you.")) return;
-        await request("/api/messages/blocks/" + encodeURIComponent(state.activeUser.user_id), { method:"POST" });
-        status("Member blocked. Messaging between these accounts is disabled.", "success");
-        $("#message-compose").hidden = true;
-        state.activeUser.is_blocked = true;
-        $("#chat-block-action").textContent = "Member blocked";
+        if (!state.activeUser) return;
+        if (state.activeUser.is_blocked) {
+          if (!confirm("Unblock this member? Messaging may resume if the connection is still accepted.")) return;
+          await request("/api/messages/blocks/" + encodeURIComponent(state.activeUser.user_id), { method:"DELETE" });
+          state.activeUser.is_blocked = false;
+          $("#message-compose").hidden = false;
+          $("#chat-block-action").textContent = "Block member";
+          status("Member unblocked.", "success");
+        } else {
+          if (!confirm("Block this member? They will no longer be able to message you.")) return;
+          await request("/api/messages/blocks/" + encodeURIComponent(state.activeUser.user_id), { method:"POST" });
+          status("Member blocked. Messaging between these accounts is disabled.", "success");
+          $("#message-compose").hidden = true;
+          state.activeUser.is_blocked = true;
+          $("#chat-block-action").textContent = "Unblock member";
+        }
       }
       if (action === "theme") chooseChatTheme();
       if (action === "copy-last") await copyLatestMessage();
