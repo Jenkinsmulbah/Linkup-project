@@ -265,6 +265,11 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
       "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) SELECT tm.user_id,$2,'project_team_message','Project team message',$3,$1 FROM linkup.project_team_members tm WHERE tm.project_id=$1 AND tm.membership_status='active' AND tm.user_id<>$2 UNION ALL SELECT p.owner_user_id,$2,'project_team_message','Project team message',$3,$1 FROM linkup.projects p WHERE p.id=$1 AND p.owner_user_id<>$2",
       [id.data,req.auth.user_id,parsed.data.body.slice(0,180)]
     );
+    const recipients=await pool.query(
+      "SELECT owner_user_id AS user_id FROM linkup.projects WHERE id=$1 UNION SELECT user_id FROM linkup.project_team_members WHERE project_id=$1 AND membership_status='active'",
+      [id.data]
+    );
+    await pool.query("SELECT pg_notify('linkup_realtime',$1)",[JSON.stringify({type:"project_team_message",projectId:id.data,recipients:recipients.rows.map(row=>row.user_id)})]);
     await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:req.auth.user_id,eventType:"workspace.project_team_message_sent",req,metadata:{project_id:id.data,message_id:result.rows[0].id}});
     res.status(201).json({message:result.rows[0]});
   }));
