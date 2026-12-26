@@ -417,7 +417,7 @@
   });
 
   function openCommunityCreateScreen() {
-    $("[data-community-browse]").forEach(element => { element.hidden = true; });
+    $$("[data-community-browse]").forEach(element => { element.hidden = true; });
     $("#community-create-screen").hidden = false;
     $("#community-form").scrollIntoView({behavior:"smooth",block:"start"});
     $("#community-form").elements.name.focus({preventScroll:true});
@@ -425,7 +425,7 @@
 
   function closeCommunityCreateScreen() {
     $("#community-create-screen").hidden = true;
-    $("[data-community-browse]").forEach(element => { element.hidden = false; });
+    $$("[data-community-browse]").forEach(element => { element.hidden = false; });
   }
 
   $("#community-create-launch").addEventListener("click", openCommunityCreateScreen);
