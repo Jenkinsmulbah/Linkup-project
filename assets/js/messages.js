@@ -105,9 +105,12 @@
       const mine = m.sender_user_id === window.LINKUP_CURRENT_USER_ID;
       const body = m.deleted_at ? "This message was deleted." : m.body;
       const time = new Date(m.created_at).toLocaleString([], { dateStyle:"medium", timeStyle:"short" });
-      const attachment = m.attachment_id && !m.deleted_at
-        ? '<a class="message-attachment" href="'+apiBase+'/api/messages/attachments/'+encodeURIComponent(m.attachment_id)+'" target="_blank" rel="noopener noreferrer"><strong>'+escapeHtml(m.attachment_name||"Download attachment")+'</strong><small>'+Math.max(1,Math.round(Number(m.attachment_size||0)/1024))+' KB · Download file</small></a>'
-        : '<p>'+escapeHtml(body)+'</p>';
+      const attachmentUrl = m.attachment_id && !m.deleted_at ? apiBase+'/api/messages/attachments/'+encodeURIComponent(m.attachment_id) : "";
+      const attachment = attachmentUrl && String(m.attachment_type||"").startsWith("audio/")
+        ? '<div class="message-voice-note"><audio controls preload="metadata" src="'+attachmentUrl+'"></audio><small>'+escapeHtml(m.attachment_name||"Voice message")+'</small></div>'
+        : attachmentUrl
+          ? '<a class="message-attachment" href="'+attachmentUrl+'" target="_blank" rel="noopener noreferrer"><strong>'+escapeHtml(m.attachment_name||"Download attachment")+'</strong><small>'+Math.max(1,Math.round(Number(m.attachment_size||0)/1024))+' KB · Download file</small></a>'
+          : '<p>'+escapeHtml(body)+'</p>';
       return `<article class="message-bubble ${mine ? "mine" : ""}">
         <div class="message-author">${mine ? "You" : escapeHtml(m.sender_name)}</div>
         ${attachment}
@@ -318,35 +321,39 @@
   document.addEventListener("click",event=>{
     if(!event.target.closest(".composer-action-wrap")&&!event.target.closest(".composer-field"))closeComposerPopovers();
   });
+  let activeVoiceRecorder=null, activeVoiceStream=null;
   $("#message-microphone").addEventListener("click",async()=>{
     const mic=$("#message-microphone");
-    if(mic.dataset.recording==="true"){mic.dataset.stopRecording="true";return;}
+    if(activeVoiceRecorder?.state==="recording"){activeVoiceRecorder.stop();return;}
     if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){status("Voice recording is not supported by this browser.","error");return;}
     if(!state.activeId){status("Open a conversation before recording.","info");return;}
     try{
-      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      activeVoiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
       const preferred=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"].find(type=>MediaRecorder.isTypeSupported(type));
-      const recorder=new MediaRecorder(stream,preferred?{mimeType:preferred}:undefined),chunks=[];
+      activeVoiceRecorder=new MediaRecorder(activeVoiceStream,preferred?{mimeType:preferred}:undefined);
+      const recorder=activeVoiceRecorder,chunks=[];
       mic.dataset.recording="true";mic.classList.add("is-recording");mic.setAttribute("aria-label","Stop recording");mic.title="Stop and send voice message";
       status("Recording voice message. Tap the microphone again to send.");
       recorder.addEventListener("dataavailable",event=>{if(event.data.size)chunks.push(event.data);});
       recorder.addEventListener("stop",async()=>{
-        stream.getTracks().forEach(track=>track.stop());
-        mic.dataset.recording="false";mic.classList.remove("is-recording");mic.removeAttribute("aria-label");mic.setAttribute("aria-label","Record a voice message");mic.title="Record voice message";
+        activeVoiceStream?.getTracks().forEach(track=>track.stop());activeVoiceStream=null;activeVoiceRecorder=null;
+        mic.dataset.recording="false";mic.classList.remove("is-recording");mic.setAttribute("aria-label","Record a voice message");mic.title="Record voice message";
         if(!chunks.length){status("No audio was recorded.","error");return;}
         const blob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});
-        const ext=blob.type.includes("mp4")?"m4a":blob.type.includes("ogg")?"ogg":"webm";
-        const file=new File([blob],"Voice message."+ext,{type:blob.type.split(";")[0]});
-        const conversationId=state.activeId;
-        mic.disabled=true;
+        const mime=blob.type.split(";")[0];
+        const ext=mime==="audio/mp4"?"m4a":mime==="audio/ogg"?"ogg":mime==="audio/mpeg"?"mp3":"webm";
+        const file=new File([blob],"Voice message."+ext,{type:mime});
+        const conversationId=state.activeId;mic.disabled=true;
         try{await uploadAttachment(file);status("Voice message sent.","success");if(state.activeId===conversationId)await refreshThread({forceBottom:true});await loadConversationSummaryOnly();}
         catch(error){status(error.message,"error");}
         finally{mic.disabled=false;}
       });
       recorder.start();
-      mic.onclick=()=>{if(recorder.state==="recording")recorder.stop();mic.onclick=null;};
-      mic.addEventListener("click",()=>{if(recorder.state==="recording")recorder.stop();},{once:true});
-    }catch(error){status(error.name==="NotAllowedError"?"Allow microphone access to record a voice message.":error.message,"error");}
+    }catch(error){
+      activeVoiceStream?.getTracks().forEach(track=>track.stop());activeVoiceStream=null;activeVoiceRecorder=null;
+      mic.dataset.recording="false";mic.classList.remove("is-recording");
+      status(error.name==="NotAllowedError"?"Allow microphone access to record a voice message.":error.message,"error");
+    }
   });
   if(window.visualViewport){
     const updateViewport=()=>document.documentElement.style.setProperty("--chat-visual-height",window.visualViewport.height+"px");
