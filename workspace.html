@@ -124,8 +124,20 @@
       </section>
 
       <section data-workspace-view="communities" hidden>
-        <div class="workspace-heading"><div><span class="eyebrow">SHARED INTERESTS</span><h1>Communities.</h1><p>Join a community around a field, interest or ambition—or create a space for people to learn and work together.</p></div></div>
-        <form id="community-form" class="workspace-panel workspace-form">
+        <div class="workspace-heading community-browse-heading" data-community-browse>
+          <div><span class="eyebrow">SHARED INTERESTS</span><h1>Communities.</h1><p>Join a community around a field, interest or ambition—or create a space for people to learn and work together.</p></div>
+          <button class="community-create-launch" id="community-create-launch" type="button" aria-label="Create a community" title="Create a community">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M2.8 19a6.2 6.2 0 0 1 12.4 0M17 8v7M13.5 11.5h7"/></svg>
+          </button>
+        </div>
+        <div id="community-create-screen" class="community-create-screen" hidden>
+          <div class="community-create-screen-heading">
+            <button class="community-create-back" id="community-create-back" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6M9 12h12"/></svg><span>Back to communities</span></button>
+            <span class="eyebrow">NEW COMMUNITY</span>
+            <h2>Create a community</h2>
+            <p>Set up a space for people with shared interests to connect and work together.</p>
+          </div>
+          <form id="community-form" class="workspace-panel workspace-form">
           <h2>Create a community</h2>
           <div class="form-grid">
             <label>Community name<input name="name" maxlength="80" minlength="2" required placeholder="e.g. Linux and Systems Administration"></label>
@@ -136,10 +148,11 @@
             <label class="full-field">Community rules<textarea name="rules" maxlength="4000" rows="3" placeholder="Set expectations for respectful, constructive participation."></textarea></label>
           </div>
           <div class="form-footer"><span class="field-hint">You become the owner and first member.</span><button class="btn btn-primary" type="submit">Create community</button></div>
-        </form>
-        <div class="section-subhead"><h2>Discover and manage communities</h2><span class="field-hint">Public communities and your private memberships</span></div>
-        <form id="workspace-community-search" class="search-bar"><input name="q" maxlength="80" placeholder="Search communities, topics or fields"><button class="btn btn-primary" type="submit">Search</button></form>
-        <div id="workspace-community-results" class="member-grid"><div class="empty-state">Loading communities…</div></div>
+          </form>
+        </div>
+        <div class="section-subhead" data-community-browse><h2>Discover and manage communities</h2><span class="field-hint">Public communities and your private memberships</span></div>
+        <form id="workspace-community-search" class="search-bar" data-community-browse><input name="q" maxlength="80" placeholder="Search communities, topics or fields"><button class="btn btn-primary" type="submit">Search</button></form>
+        <div id="workspace-community-results" class="member-grid" data-community-browse><div class="empty-state">Loading communities…</div></div>
         <article id="community-room" class="community-room" hidden>
           <header class="community-room-header">
             <div class="community-room-identity">
@@ -240,6 +253,6 @@
 
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-9"></script>
+  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-10"></script>
 </body>
 </html>
