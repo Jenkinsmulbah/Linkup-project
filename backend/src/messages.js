@@ -79,7 +79,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
          SELECT count(*) AS count FROM linkup.messages m
          WHERE m.conversation_id=c.id
            AND m.sender_user_id<>$1
-           AND m.created_at > CASE WHEN c.participant_one_id=$1 THEN c.participant_one_read_at ELSE c.participant_two_read_at END
+           AND m.created_at > COALESCE(CASE WHEN c.participant_one_id=$1 THEN c.participant_one_read_at ELSE c.participant_two_read_at END,c.created_at)
            AND m.deleted_at IS NULL
        ) unread ON true
        WHERE (c.participant_one_id=$1 OR c.participant_two_id=$1)
