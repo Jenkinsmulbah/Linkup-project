@@ -356,7 +356,7 @@
   const voicePanel=$("#voice-recording-panel"), voiceCanvas=$("#voice-recording-waveform"), voiceMic=$("#message-microphone");
   const voicePause=$("#voice-pause"), voiceSend=$("#voice-send"), voiceCancel=$("#voice-cancel");
   const voiceTime=$("#voice-recording-time"), voiceHint=$("#voice-recording-hint"), voiceStop=$("#voice-stop"), voicePreviewAudio=$("#voice-recording-preview");
-  let pendingVoiceFile=null,pendingVoiceUrl=null;
+  let pendingVoiceFile=null,pendingVoiceUrl=null,voicePausedMs=0,voicePauseStartedAt=0;
   const voiceMaxBytes=5*1024*1024;
   function formatVoiceTime(seconds){const s=Math.max(0,Math.floor(seconds||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
   function stopVoiceVisuals(){
@@ -367,7 +367,7 @@
   }
   function resetVoiceRecorder(){
     stopVoiceVisuals();activeVoiceStream?.getTracks().forEach(track=>track.stop());activeVoiceStream=null;activeVoiceRecorder=null;voiceChunks=[];voiceMode="idle";voiceLocked=false;voiceStartPoint=null;voiceConversationId=null;
-    voicePanel.hidden=true;voicePanel.classList.remove("is-holding","will-cancel");voiceMic.hidden=false;voiceMic.disabled=false;voiceMic.classList.remove("is-recording","is-locked");voiceMic.dataset.recording="false";
+    voicePanel.hidden=true;voicePanel.classList.remove("is-holding","will-cancel");voicePreviewAudio.pause();voicePreviewAudio.removeAttribute("src");voicePreviewAudio.load();voiceMic.hidden=false;voiceMic.disabled=false;voiceMic.classList.remove("is-recording","is-locked");voiceMic.dataset.recording="false";
     voiceMic.setAttribute("aria-label","Hold to record a voice message");voiceMic.title="Hold to record; slide up to lock";
     voicePause.hidden=false;voiceStop.hidden=false;voiceSend.hidden=true;voiceCanvas.hidden=false;voicePreviewAudio.hidden=true;voicePreviewAudio.removeAttribute("src");if(pendingVoiceUrl){URL.revokeObjectURL(pendingVoiceUrl);pendingVoiceUrl=null;}pendingVoiceFile=null;voicePause.textContent="Pause";voicePause.setAttribute("aria-label","Pause recording");voiceTime.textContent="0:00";voiceHint.textContent="Hold the microphone to record · Slide up to lock";
     voiceCanvas?.getContext("2d")?.clearRect(0,0,voiceCanvas.width,voiceCanvas.height);
@@ -393,7 +393,7 @@
       voiceConversationId=state.activeId;
       const preferred=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"].find(type=>MediaRecorder.isTypeSupported(type));
       activeVoiceRecorder=new MediaRecorder(activeVoiceStream,preferred?{mimeType:preferred}:undefined);
-      voiceChunks=[];voiceStartedAt=Date.now();voiceMode="recording";voiceLocked=false;
+      voiceChunks=[];voiceStartedAt=Date.now();voicePausedMs=0;voicePauseStartedAt=0;voiceMode="recording";voiceLocked=false;
       const recorder=activeVoiceRecorder;
       recorder.addEventListener("dataavailable",event=>{if(event.data?.size)voiceChunks.push(event.data);});
       recorder.addEventListener("error",event=>{status(event.error?.message||"Voice recording failed.","error");resetVoiceRecorder();});
@@ -413,7 +413,7 @@
       try{const AudioContextClass=window.AudioContext||window.webkitAudioContext;if(AudioContextClass){voiceAudioContext=new AudioContextClass();const source=voiceAudioContext.createMediaStreamSource(activeVoiceStream);voiceAnalyser=voiceAudioContext.createAnalyser();voiceAnalyser.fftSize=256;source.connect(voiceAnalyser);}}catch(_){voiceAnalyser=null;}
       recorder.start(250);voiceMic.classList.add("is-recording");voiceMic.dataset.recording="true";voiceMic.setAttribute("aria-label","Recording voice message");voiceMic.title="Release to send; slide up to lock";
       voicePanel.hidden=false;voicePanel.classList.add("is-holding");voiceHint.textContent="Recording… slide up to lock, or release to send";
-      voiceTimer=setInterval(()=>{const elapsed=(Date.now()-voiceStartedAt)/1000;voiceTime.textContent=formatVoiceTime(elapsed);if(elapsed>=180){status("Recording reached the 3-minute limit and is being sent.","info");finishVoiceRecording("send");}},250);
+      voiceTimer=setInterval(()=>{const elapsed=(Date.now()-voiceStartedAt-voicePausedMs-(voiceMode==="paused"?Date.now()-voicePauseStartedAt:0))/1000;voiceTime.textContent=formatVoiceTime(elapsed);if(elapsed>=180){status("Recording reached the 3-minute limit and is being sent.","info");finishVoiceRecording("send");}},250);
       drawVoiceWaveform();
     }catch(error){resetVoiceRecorder();status(error.name==="NotAllowedError"?"Allow microphone access to record a voice message.":error.name==="NotFoundError"?"No microphone was found on this device.":error.message,"error");}
   }
@@ -442,8 +442,8 @@
   voiceMic.addEventListener("click",event=>{if(event.detail!==0)return;if(voiceMode==="idle")startVoiceRecording().then(lockVoiceRecording);else if(voiceMode==="locked")finishVoiceRecording("send");});
   voicePause.addEventListener("click",()=>{
     if(!activeVoiceRecorder)return;
-    if(activeVoiceRecorder.state==="recording"){activeVoiceRecorder.pause();voiceMode="paused";voicePause.textContent="Resume";voicePause.setAttribute("aria-label","Resume recording");voiceHint.textContent="Recording paused";}
-    else if(activeVoiceRecorder.state==="paused"){activeVoiceRecorder.resume();voiceMode="locked";voicePause.textContent="Pause";voicePause.setAttribute("aria-label","Pause recording");voiceHint.textContent="Recording is locked. Stop to preview, delete, or send your voice message.";drawVoiceWaveform();}
+    if(activeVoiceRecorder.state==="recording"){activeVoiceRecorder.pause();voiceMode="paused";voicePauseStartedAt=Date.now();voicePause.textContent="Resume";voicePause.setAttribute("aria-label","Resume recording");voiceHint.textContent="Recording paused";}
+    else if(activeVoiceRecorder.state==="paused"){activeVoiceRecorder.resume();voicePausedMs+=Date.now()-voicePauseStartedAt;voicePauseStartedAt=0;voiceMode="locked";voicePause.textContent="Pause";voicePause.setAttribute("aria-label","Pause recording");voiceHint.textContent="Recording is locked. Stop to preview, delete, or send your voice message.";drawVoiceWaveform();}
   });
   voiceStop.addEventListener("click",()=>finishVoiceRecording("preview"));
   voiceCancel.addEventListener("click",()=>{if(voiceMode==="preview"){resetVoiceRecorder();status("Voice recording discarded.","info");}else finishVoiceRecording("cancel");});
