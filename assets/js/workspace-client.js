@@ -227,11 +227,11 @@
     $("#community-room-description").textContent=description||"";
     const rulesNode=$("#community-room-rules");
     rulesNode.textContent=rules||"No community rules have been published.";
-    rulesNode.hidden=false;
+    rulesNode.hidden=true;
     const manager=["owner","admin"].includes(role);
-    $("#community-settings-form").hidden=!manager;
-    $("#community-channel-form").hidden=!manager;
-    $("#community-invite-form").hidden=!manager;
+    $("#community-settings-form").hidden=true;
+    $("#community-channel-form").hidden=true;
+    $("#community-invite-form").hidden=true;
     $("#community-report-load").hidden=!["owner","admin","moderator"].includes(role);
     $("#community-menu-settings").hidden=!manager;
     $("#community-menu-invite").hidden=!manager;
