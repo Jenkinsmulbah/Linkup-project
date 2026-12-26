@@ -55,7 +55,7 @@
 .new-chat-fab{position:fixed;z-index:850;right:24px;bottom:calc(var(--app-tabs-height) + 18px + env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 19px;border:0;border-radius:28px;background:var(--blue);color:#fff;font:inherit;font-size:.82rem;font-weight:800;box-shadow:0 8px 24px #174fc544;cursor:pointer}
 .new-chat-fab>span{font-size:1.25rem;line-height:1}
 body.chat-open .app-bottom-tabs,body.chat-open .new-chat-fab{display:none}
-body.chat-open .workspace-shell{height:calc(100dvh - var(--header))}
+body.chat-open .workspace-header{display:none}body.chat-open .workspace-shell{height:100dvh}
 body.chat-open .workspace-content{padding-bottom:0}
 body.chat-open .mobile-inbox-back{display:grid}
 body.chat-open .messenger-shell .chat-header{min-height:72px}
