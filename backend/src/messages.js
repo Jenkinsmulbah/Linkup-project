@@ -29,6 +29,12 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
     return result.rows[0] || null;
   }
 
+  router.post("/presence", asyncRoute(async (req, res) => {
+    await pool.query("UPDATE linkup.sessions SET last_seen_at=now() WHERE id=$1 AND revoked_at IS NULL", [req.auth.session_id]);
+    res.set("Cache-Control", "no-store");
+    res.json({active:true});
+  }));
+
   router.get("/people", asyncRoute(async (req, res) => {
     const q = String(req.query.q || "").trim().slice(0, 80);
     const result = await pool.query(
@@ -62,6 +68,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
         other_user.id AS user_id, other_user.username,
         COALESCE(mp.display_name,other_user.username) AS display_name,
         mp.headline,
+        EXISTS (SELECT 1 FROM linkup.sessions s WHERE s.user_id=other_user.id AND s.revoked_at IS NULL AND s.expires_at>now() AND s.last_seen_at>now()-interval '2 minutes') AS is_online,
         last_message.body AS last_message,
         last_message.created_at AS last_message_at,
         COALESCE(unread.count,0)::int AS unread_count,
