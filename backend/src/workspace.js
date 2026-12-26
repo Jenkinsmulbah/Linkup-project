@@ -118,7 +118,8 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
             OR (c.requester_user_id=u.id AND c.addressee_user_id=$1)
          ORDER BY c.created_at DESC LIMIT 1
        ) connection ON true
-       WHERE mp.discoverable = true AND u.status = 'active' AND u.id <> $1
+       WHERE mp.discoverable = true AND u.status = 'active' AND u.id <> $1::uuid
+         AND lower(u.username) <> lower((SELECT self.username FROM linkup.users self WHERE self.id = $1::uuid))
          AND ($2 = '' OR concat_ws(' ', mp.display_name, mp.headline, mp.bio, mp.city, mp.country,
            array_to_string(mp.skills, ' '), array_to_string(mp.interests, ' '), array_to_string(mp.goals, ' '))
            ILIKE '%' || $2 || '%')
@@ -244,8 +245,29 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
         [req.auth.user_id, parsed.data.userId]
       );
       if (!created.rowCount) {
+        const existing = await client.query(
+          `SELECT id, status, requester_user_id
+           FROM linkup.connections
+           WHERE (requester_user_id = $1 AND addressee_user_id = $2)
+              OR (requester_user_id = $2 AND addressee_user_id = $1)
+           ORDER BY created_at DESC
+           LIMIT 1`,
+          [req.auth.user_id, parsed.data.userId]
+        );
         await client.query("ROLLBACK");
-        return res.status(409).json({ error: "A connection request or connection already exists." });
+        const connection = existing.rows[0] || null;
+        return res.json({
+          message: connection?.status === "accepted"
+            ? "You are already connected to this member."
+            : connection?.requester_user_id === req.auth.user_id
+              ? "You have already sent a connection request to this member."
+              : "This member has already sent you a connection request.",
+          connection: connection ? {
+            id: connection.id,
+            status: connection.status,
+            requester_user_id: connection.requester_user_id
+          } : null
+        });
       }
       await client.query(
         `INSERT INTO linkup.notifications (user_id, actor_user_id, notification_type, title, body, resource_id)
