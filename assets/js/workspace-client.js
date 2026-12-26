@@ -425,10 +425,51 @@
     }
   }, true);
 
+  function renderInlineProfilePreview() {
+    const form = $("#profile-form");
+    const preview = $("#profile-inline-preview");
+    if (!form || !preview) return;
+    const value = name => form.elements[name].value.trim();
+    const list = name => splitList(value(name), name === "goals" ? 10 : 20);
+    const displayName = value("displayName") || "Your name";
+    const initials = displayName.split(/\\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "M";
+    $("#profile-preview-avatar").textContent = initials;
+    $("#profile-preview-name").textContent = displayName;
+    $("#profile-preview-headline").textContent = value("headline") || "Add a headline to introduce yourself.";
+    $("#profile-preview-location").textContent = [value("city"), value("country")].filter(Boolean).join(", ");
+    $("#profile-preview-about").textContent = value("bio") || "No biography added yet.";
+    $("#profile-preview-about-wrap").hidden = !value("bio");
+    for (const [field, wrap] of [["skills","profile-preview-skills-wrap"],["interests","profile-preview-interests-wrap"],["goals","profile-preview-goals-wrap"]]) {
+      const items = list(field);
+      const target = $("#profile-preview-" + field);
+      target.replaceChildren(...items.map(item => {
+        const tag = document.createElement("span");
+        tag.className = "profile-preview-tag";
+        tag.textContent = item;
+        return tag;
+      }));
+      $( "#" + wrap).hidden = items.length === 0;
+    }
+    $("#profile-preview-discoverable").textContent = form.elements.discoverable.checked ? "Discoverable profile" : "Not listed in discovery";
+    $("#profile-preview-collaboration").textContent = form.elements.openToCollaborate.checked ? "Open to collaboration" : "Not currently seeking collaboration";
+  }
+
   $("#profile-preview-button").addEventListener("click", () => {
-    const id = (profile && profile.user_id) || $("#profile-preview-button").dataset.profileId;
-    if (!id) { alertMessage("Save your profile first, then preview it.", "info"); return; }
-    window.open("profile.html?id=" + encodeURIComponent(id), "_blank", "noopener");
+    const preview = $("#profile-inline-preview");
+    const button = $("#profile-preview-button");
+    const opening = preview.hidden;
+    if (opening) renderInlineProfilePreview();
+    preview.hidden = !opening;
+    button.setAttribute("aria-expanded", String(opening));
+    button.textContent = opening ? "Hide preview" : "Preview profile";
+    if (opening) preview.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  $("#profile-form").addEventListener("input", event => {
+    if (!$("#profile-inline-preview").hidden && event.target !== $("#profile-preview-button")) renderInlineProfilePreview();
+  });
+  $("#profile-form").addEventListener("change", event => {
+    if (!$("#profile-inline-preview").hidden) renderInlineProfilePreview();
   });
 
   $("#profile-form").addEventListener("submit", async event => {
