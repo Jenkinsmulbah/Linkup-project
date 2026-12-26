@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1424">
+  <title>Messages | LINKUP</title>
+  <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/messages.css?v=20261226-01">
+</head>
+<body class="messages-page">
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="workspace.html" aria-label="Back to LINKUP workspace">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 4.8v14.4h12" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 7.2h5.6v5.6" stroke="#F6C15A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="brand-word">LINK<span>UP</span></span>
+      </a>
+      <div class="messages-top-actions"><a class="btn btn-secondary btn-small" href="workspace.html">Workspace</a><button class="btn btn-secondary btn-small" id="logout-link" type="button">Log out</button></div>
+    </div>
+  </header>
+  <main class="messages-layout">
+    <aside class="messages-sidebar">
+      <div class="messages-sidebar-head"><div><span class="eyebrow">YOUR NETWORK</span><h1>Messages</h1></div><a class="messages-back" href="workspace.html" aria-label="Back to workspace">←</a></div>
+      <label class="message-search-label" for="member-search">Start a conversation</label>
+      <input id="member-search" type="search" placeholder="Search your connections…" autocomplete="off">
+      <div id="member-search-results" class="member-search-results"></div>
+      <h2 class="conversation-heading">Conversations</h2>
+      <div id="conversation-list" class="conversation-list"><div class="message-empty-small">Loading conversations…</div></div>
+    </aside>
+    <section class="messages-main">
+      <div id="message-status" class="message-status" role="status" aria-live="polite" hidden></div>
+      <header class="active-contact">
+        <div><h2 id="active-contact-name">Choose a conversation</h2><p id="active-contact-meta">Your direct conversations appear here.</p></div>
+        <div class="active-contact-actions"><button type="button" id="report-contact" class="message-tool" title="Report">Report</button><button type="button" id="block-contact" class="message-tool" title="Block">Block</button></div>
+      </header>
+      <div id="message-thread" class="message-thread"><div class="message-empty">Select a conversation or search for a connected member to begin.</div></div>
+      <form id="message-compose" class="message-compose" hidden>
+        <textarea id="message-input" maxlength="4000" rows="2" placeholder="Write a message…" required></textarea>
+        <button class="btn btn-primary" id="message-send" type="submit">Send</button>
+      </form>
+      <p class="message-footnote">Direct messages are available between accepted connections. Keep conversations respectful and relevant.</p>
+    </section>
+  </main>
+  <script src="assets/js/auth-config.js"></script>
+  <script src="assets/js/messages.js?v=20261226-01" defer></script>
+</body>
+</html>
