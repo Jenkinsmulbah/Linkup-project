@@ -66,3 +66,28 @@ CREATE TABLE IF NOT EXISTS linkup.notifications (
 CREATE INDEX IF NOT EXISTS notifications_user_created_idx ON linkup.notifications (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS notifications_unread_idx ON linkup.notifications (user_id, created_at DESC) WHERE read_at IS NULL;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE linkup.member_profiles, linkup.projects, linkup.connections, linkup.notifications TO linkup_api;
+
+-- Phase 2.3: project teams and persistent private team discussions.
+CREATE TABLE IF NOT EXISTS linkup.project_team_members (
+  project_id uuid NOT NULL REFERENCES linkup.projects(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES linkup.users(id) ON DELETE CASCADE,
+  membership_status varchar(16) NOT NULL DEFAULT 'pending',
+  role varchar(16) NOT NULL DEFAULT 'member',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(project_id,user_id),
+  CONSTRAINT project_team_members_status_check CHECK (membership_status IN ('pending','active','declined')),
+  CONSTRAINT project_team_members_role_check CHECK (role IN ('member'))
+);
+CREATE INDEX IF NOT EXISTS project_team_members_user_idx ON linkup.project_team_members(user_id,membership_status);
+CREATE INDEX IF NOT EXISTS project_team_members_project_idx ON linkup.project_team_members(project_id,membership_status);
+CREATE TABLE IF NOT EXISTS linkup.project_team_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES linkup.projects(id) ON DELETE CASCADE,
+  sender_user_id uuid NOT NULL REFERENCES linkup.users(id) ON DELETE CASCADE,
+  body varchar(4000) NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT project_team_messages_body_nonempty CHECK(length(trim(body)) BETWEEN 1 AND 4000)
+);
+CREATE INDEX IF NOT EXISTS project_team_messages_recent_idx ON linkup.project_team_messages(project_id,created_at DESC);
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE linkup.project_team_members,linkup.project_team_messages TO linkup_api;
