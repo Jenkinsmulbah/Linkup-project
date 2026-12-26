@@ -202,7 +202,7 @@
 
 
 /* WhatsApp-inspired composer: fixed to the bottom edge of the chat pane. */
-.messenger-chat{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.messenger-chat{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:0}
 .message-thread{flex:1 1 auto;min-height:0}
 .message-compose{
   position:sticky;bottom:0;z-index:30;flex:0 0 auto;display:flex;align-items:center;
