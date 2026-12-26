@@ -241,7 +241,7 @@
           <div class="member-meta">${escapeHtml(p.summary || "No summary provided")}</div>
           <p>${escapeHtml(p.description || "The project owner has not added a detailed description yet.")}</p>
           <div class="tag-row">${(p.skills_needed || []).map(t => "<span>" + escapeHtml(t) + "</span>").join("")}</div>
-          <div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-connect="${escapeHtml(p.owner_user_id)}">Connect with project owner</button>${p.membership_status==="active" ? '<button class="btn btn-primary btn-small" type="button" data-project-space="${escapeHtml(p.id)}">Open team space</button>' : p.membership_status==="pending" ? '<span class="project-status">Request pending</span>' : '<button class="btn btn-primary btn-small" type="button" data-project-join="${escapeHtml(p.id)}">Request to join</button>'}</div>
+          <div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-connect="${escapeHtml(p.owner_user_id)}">Connect with project owner</button>${p.membership_status==="active" ? '<button class="btn btn-primary btn-small" type="button" data-project-space="'+escapeHtml(p.id)+'">Open team space</button>' : p.membership_status==="pending" ? '<span class="project-status">Request pending</span>' : '<button class="btn btn-primary btn-small" type="button" data-project-join="'+escapeHtml(p.id)+'">Request to join</button>'}</div>
         </article>`).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
