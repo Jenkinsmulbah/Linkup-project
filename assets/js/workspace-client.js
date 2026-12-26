@@ -9,6 +9,8 @@
   let activeCommunity = null;
   let activeCommunityChannel = null;
   let activeCommunityRole = "member";
+  let communityPage = 1;
+  let communityMembershipFilter = "all";
 
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
@@ -184,28 +186,54 @@
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
 
-  async function loadCommunities(query = "") {
+  async function loadCommunities(query = "", page = 1) {
     const container = $("#workspace-community-results");
+    const form = $("#workspace-community-search");
+    const pagination = $("#community-pagination");
+    communityPage = page;
     container.innerHTML = '<div class="empty-state">Loading communities…</div>';
+    pagination.innerHTML = "";
+    const params = new URLSearchParams({
+      q: query,
+      page: String(page),
+      pageSize: "24",
+      visibility: form.elements.visibility.value,
+      category: form.elements.category.value,
+      membership: communityMembershipFilter
+    });
     try {
-      const data = await request("/api/workspace/communities?q=" + encodeURIComponent(query));
+      const data = await request("/api/workspace/communities?" + params.toString());
       if (!data.communities.length) {
-        container.innerHTML = '<div class="empty-state">No communities match this search yet. Create one to bring people together.</div>';
-        return;
+        container.innerHTML = '<div class="empty-state">No communities match these filters. Try changing your search or filters.</div>';
+      } else {
+        container.innerHTML = data.communities.map(c => {
+          const status = c.membership_status || "";
+          const owner = c.owner_user_id === currentUser.id;
+          const manager = owner || c.member_role === "admin";
+          const action = status === "active"
+            ? '<button class="btn btn-primary btn-small" type="button" data-community-open="' + escapeHtml(c.id) + '" data-community-name="' + escapeHtml(c.name) + '" data-community-description="' + escapeHtml(c.description || "") + '" data-community-rules="' + escapeHtml(c.rules || "") + '" data-community-category="' + escapeHtml(c.category) + '" data-community-visibility="' + escapeHtml(c.visibility) + '" data-community-private-visibility="' + escapeHtml(c.private_visibility || "hidden") + '" data-community-role="' + escapeHtml(c.member_role || "member") + '">Open</button>' + (manager ? '<button class="btn btn-secondary btn-small" type="button" data-community-requests="' + escapeHtml(c.id) + '">Requests</button>' : '') + (!owner ? '<button class="btn btn-ghost btn-small" type="button" data-community-leave="' + escapeHtml(c.id) + '">Leave</button>' : '')
+            : status === "pending" ? '<span class="community-row-pending">Request pending</span>'
+            : '<button class="btn btn-primary btn-small" type="button" data-community-join="' + escapeHtml(c.id) + '">' + (c.visibility === "private" ? "Request access" : "Join") + '</button>';
+          const visibilityLabel = c.visibility === "public" ? "Public" : "Private";
+          return '<article class="community-directory-row">' +
+            '<div class="community-directory-main"><h3>' + escapeHtml(c.name) + '</h3>' +
+            '<div class="community-directory-meta"><span>' + escapeHtml(c.category) + '</span><span>' + Number(c.member_count) + ' members</span><span class="community-visibility-label">' + visibilityLabel + (c.visibility === "private" && c.private_visibility === "discoverable" ? " · Discoverable" : "") + '</span></div>' +
+            (c.description ? '<p>' + escapeHtml(c.description) + '</p>' : '') + '</div>' +
+            '<div class="community-directory-actions">' + action + '</div>' +
+            '<div data-community-request-list="' + escapeHtml(c.id) + '" hidden></div></article>';
+        }).join("");
       }
-      container.innerHTML = data.communities.map(c => {
-        const status = c.membership_status || "";
-        const owner = c.owner_user_id === currentUser.id;
-        const manager = owner || c.member_role === "admin";
-        const action = status === "active" ? '<button class="btn btn-primary btn-small" type="button" data-community-open="' + escapeHtml(c.id) + '" data-community-name="' + escapeHtml(c.name) + '" data-community-description="' + escapeHtml(c.description || "") + '" data-community-rules="' + escapeHtml(c.rules || "") + '" data-community-category="' + escapeHtml(c.category) + '" data-community-visibility="' + escapeHtml(c.visibility) + '" data-community-private-visibility="' + escapeHtml(c.private_visibility || "hidden") + '" data-community-role="' + escapeHtml(c.member_role || "member") + '">Open community</button>' + (manager ? '<button class="btn btn-secondary btn-small" type="button" data-community-requests="' + escapeHtml(c.id) + '">Review requests</button>' : '') + (!owner ? '<button class="btn btn-secondary btn-small" type="button" data-community-leave="' + escapeHtml(c.id) + '">Leave</button>' : '')
-          : status === "pending" ? '<span class="project-status">Approval pending</span>'
-          : '<button class="btn btn-primary btn-small" type="button" data-community-join="' + escapeHtml(c.id) + '">' + (c.visibility === "private" ? "Request to join" : "Join community") + '</button>';
-        const visibilityLabel = c.visibility === "public" ? "Public" : (c.private_visibility === "discoverable" ? "Discoverable private" : "Hidden private");
-        return '<article class="member-card"><div class="project-item-top"><div><h3>' + escapeHtml(c.name) + '</h3><div class="member-meta">' + escapeHtml(c.category) + ' · ' + Number(c.member_count) + ' members</div></div><span class="project-status">' + visibilityLabel + '</span></div><p>' + escapeHtml(c.description || "No description provided.") + '</p><div class="card-actions">' + action + '</div><div data-community-request-list="' + escapeHtml(c.id) + '" hidden></div></article>';
-      }).join("");
-    } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + '</div>'; }
+      const meta = data.pagination || {page:1,pageSize:24,total:data.communities.length,totalPages:1};
+      const first = meta.total ? ((meta.page - 1) * meta.pageSize) + 1 : 0;
+      const last = Math.min(meta.page * meta.pageSize, meta.total);
+      pagination.innerHTML = '<span class="community-pagination-summary">Showing ' + first + '–' + last + ' of ' + meta.total + '</span>' +
+        '<div class="community-pagination-controls"><button class="btn btn-secondary btn-small" type="button" data-community-page="' + Math.max(1,meta.page - 1) + '"' + (meta.page <= 1 ? " disabled" : "") + '>Previous</button>' +
+        '<span>Page ' + meta.page + ' of ' + meta.totalPages + '</span>' +
+        '<button class="btn btn-secondary btn-small" type="button" data-community-page="' + Math.min(meta.totalPages,meta.page + 1) + '"' + (meta.page >= meta.totalPages ? " disabled" : "") + '>Next</button></div>';
+    } catch (error) {
+      container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + '</div>';
+    }
   }
-
 
   async function loadCommunityInvitations() {
     const target=$("#community-invitation-list");
@@ -413,8 +441,23 @@
 
   $("#workspace-community-search").addEventListener("submit", event => {
     event.preventDefault();
-    loadCommunities(event.currentTarget.elements.q.value);
+    loadCommunities(event.currentTarget.elements.q.value, 1);
   });
+  $("#workspace-community-search").elements.visibility.addEventListener("change", () => loadCommunities($("#workspace-community-search").elements.q.value, 1));
+  $("#workspace-community-search").elements.category.addEventListener("change", () => loadCommunities($("#workspace-community-search").elements.q.value, 1));
+  $("[data-community-tab]").forEach(tab => tab.addEventListener("click", () => {
+    const selected = tab.dataset.communityTab;
+    $("[data-community-tab]").forEach(item => {
+      const active = item === tab;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-selected", String(active));
+    });
+    $("#community-directory").hidden = selected === "invitations";
+    $("#community-invitations-panel").hidden = selected !== "invitations";
+    communityMembershipFilter = selected === "mine" ? "joined" : "all";
+    if (selected === "invitations") loadCommunityInvitations();
+    else loadCommunities($("#workspace-community-search").elements.q.value, 1);
+  }));
 
   function openCommunityCreateScreen() {
     $$("[data-community-browse]").forEach(element => { element.hidden = true; });
@@ -474,7 +517,7 @@
       $("#community-room-title").textContent=result.community.name;
       $("#community-room-description").textContent=result.community.description;
       $("#community-room-rules").textContent=result.community.rules||"No community rules have been published.";
-      await loadCommunities($("#workspace-community-search").elements.q.value);
+      await loadCommunities($("#workspace-community-search").elements.q.value, communityPage);
     }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
@@ -600,6 +643,7 @@
     const communityRoleSave = event.target.closest("[data-community-role-save]");
     const communityMemberRemove = event.target.closest("[data-community-member-remove]");
     const communityReportLoad = event.target.closest("#community-report-load");
+    const communityPageButton = event.target.closest("[data-community-page]");
     const communityJoin = event.target.closest("[data-community-join]");
     const communityLeave = event.target.closest("[data-community-leave]");
     const communityRequests = event.target.closest("[data-community-requests]");
@@ -609,7 +653,9 @@
     const removeProject = event.target.closest("[data-project-delete]");
     const notificationRespond = event.target.closest("[data-notification-respond]");
     try {
-      if (reportStatus) {
+      if (communityPageButton) {
+        await loadCommunities($("#workspace-community-search").elements.q.value, Number(communityPageButton.dataset.communityPage));
+      } else if (reportStatus) {
         const result=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/reports/"+encodeURIComponent(reportStatus.dataset.reportStatus),{method:"PATCH",body:{status:reportStatus.dataset.status}});
         alertMessage(result.message,"success");
         $("#community-report-load").click();
