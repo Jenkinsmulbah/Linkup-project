@@ -86,7 +86,7 @@
     }
     const tabForView = ["notifications","announcements"].includes(name) ? "notifications"
       : ["communities","discussions","resources","member-profile"].includes(name) ? "communities"
-      : ["projects","discover-projects","create-project"].includes(name) ? "projects"
+      : ["projects","discover-projects","create-project","project-collaboration"].includes(name) ? "projects"
       : name === "chats" ? "chats" : name === "discover" ? "discover" : "";
     document.querySelectorAll(".app-bottom-tab[data-view]").forEach(tab => {
       const active = tab.dataset.view === tabForView;
@@ -241,7 +241,7 @@
           <div class="member-meta">${escapeHtml(p.summary || "No summary provided")}</div>
           <p>${escapeHtml(p.description || "The project owner has not added a detailed description yet.")}</p>
           <div class="tag-row">${(p.skills_needed || []).map(t => "<span>" + escapeHtml(t) + "</span>").join("")}</div>
-          <div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-connect="${escapeHtml(p.owner_user_id)}">Connect with project owner</button></div>
+          <div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-connect="${escapeHtml(p.owner_user_id)}">Connect with project owner</button>${p.membership_status==="active" ? '<button class="btn btn-primary btn-small" type="button" data-project-space="'+escapeHtml(p.id)+'">Open team space</button>' : p.membership_status==="pending" ? '<span class="project-status">Request pending</span>' : '<button class="btn btn-primary btn-small" type="button" data-project-join="'+escapeHtml(p.id)+'">Request to join</button>'}</div>
         </article>`).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
@@ -259,12 +259,13 @@
       container.innerHTML = data.projects.map(p => `
         <article class="project-item">
           <div class="project-item-top">
-            <div><h3>${escapeHtml(p.title)}</h3><div class="member-meta">${escapeHtml(p.summary || "No summary added")}</div></div>
+            <div><h3 data-project-space-name="${escapeHtml(p.id)}">${escapeHtml(p.title)}</h3><div class="member-meta">${escapeHtml(p.summary || "No summary added")}</div></div>
             <span class="project-status">${escapeHtml(String(p.status).replace("_", " "))}</span>
           </div>
           <p>${escapeHtml(p.description || "No project description yet.")}</p>
           <div class="tag-row">${(p.skills_needed || []).map(t => "<span>" + escapeHtml(t) + "</span>").join("")}</div>
           <div class="member-meta">${escapeHtml(p.visibility)} · Created ${escapeHtml(new Date(p.created_at).toLocaleDateString())}</div>
+          <div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-project-space="${escapeHtml(p.id)}">Manage team & discussion</button></div>
           <details class="project-edit">
             <summary>Edit project details</summary>
             <form class="project-edit-form" data-project-edit="${escapeHtml(p.id)}">
@@ -281,6 +282,38 @@
           </details>
         </article>`).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
+  }
+
+
+  async function openProjectSpace(projectId, backTo="projects") {
+    const section=document.querySelector('[data-workspace-view="project-collaboration"]');
+    section.dataset.backTo=backTo;
+    switchView("project-collaboration");
+    $("#project-space-title").textContent="Loading project…";
+    $("#project-space-message-form").hidden=false;
+    $("#project-space-team").innerHTML='<div class="empty-state">Loading team…</div>';
+    $("#project-space-messages").innerHTML='<div class="empty-state">Loading discussion…</div>';
+    try {
+      const [team,discussion]=await Promise.all([
+        request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/team"),
+        request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/discussion")
+      ]);
+      section.dataset.projectId=projectId;
+      const projectName=document.querySelector('[data-project-space-name="'+CSS.escape(projectId)+'"]')?.textContent;
+      $("#project-space-title").textContent=projectName||"Project team";
+      $("#project-space-summary").textContent="Private space for approved project team members.";
+      $("#project-space-team-count").textContent=team.members.length+" members";
+      $("#project-space-team").innerHTML=team.members.map(m=>'<article class="project-item"><strong>'+escapeHtml(m.display_name)+'</strong><div class="member-meta">@'+escapeHtml(m.username)+' · '+escapeHtml(m.role)+'</div></article>').join("")||'<div class="empty-state">No team members yet.</div>';
+      const requests=$("#project-space-requests-wrap");
+      requests.hidden=!team.pendingRequests.length;
+      $("#project-space-requests").innerHTML=team.pendingRequests.map(m=>'<article class="project-item"><strong>'+escapeHtml(m.display_name)+'</strong><div class="member-meta">@'+escapeHtml(m.username)+'</div><div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-project-review="'+escapeHtml(m.user_id)+'" data-status="active">Approve</button><button class="btn btn-secondary btn-small" type="button" data-project-review="'+escapeHtml(m.user_id)+'" data-status="declined">Decline</button></div></article>').join("");
+      $("#project-space-messages").innerHTML=discussion.messages.length?discussion.messages.map(m=>'<article class="project-item"><div class="project-item-top"><strong>'+escapeHtml(m.sender_name)+'</strong><span class="member-meta">'+new Date(m.created_at).toLocaleString()+'</span></div><p>'+escapeHtml(m.body)+'</p></article>').join(""):'<div class="empty-state">No team messages yet. Start the discussion.</div>';
+      $("#project-space-message-form").dataset.projectId=projectId;
+    } catch(error) {
+      $("#project-space-team").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';
+      $("#project-space-messages").innerHTML="";
+      $("#project-space-message-form").hidden=true;
+    }
   }
 
   async function loadCommunities(query = "", page = 1) {
@@ -822,6 +855,13 @@
     }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
+  $("#project-space-back").addEventListener("click",()=>switchView(document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects"));
+  $("#project-space-message-form").addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector("button");button.disabled=true;
+    try{const result=await request("/api/workspace/projects/"+encodeURIComponent(form.dataset.projectId)+"/discussion",{method:"POST",body:{body:form.elements.body.value}});form.reset();alertMessage("Message sent.","success");await openProjectSpace(form.dataset.projectId,document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects");}
+    catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+
   $("#project-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -874,6 +914,12 @@
   });
 
   document.addEventListener("click", async event => {
+    const projectSpace = event.target.closest("[data-project-space]");
+    const projectJoin = event.target.closest("[data-project-join]");
+    const projectReview = event.target.closest("[data-project-review]");
+    if(projectSpace){const backTo=document.querySelector('[data-workspace-view="discover-projects"]:not([hidden])')?"discover-projects":"projects";await openProjectSpace(projectSpace.dataset.projectSpace,backTo);return;}
+    if(projectJoin){projectJoin.disabled=true;try{const result=await request("/api/workspace/projects/"+encodeURIComponent(projectJoin.dataset.projectJoin)+"/join",{method:"POST",body:{}});alertMessage(result.message,"success");await loadDiscoverProjects($("#discover-projects-form").elements.q.value);}catch(error){alertMessage(error.message,"error");projectJoin.disabled=false;}return;}
+    if(projectReview){projectReview.disabled=true;try{const id=document.querySelector('[data-workspace-view="project-collaboration"]').dataset.projectId;const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/team/"+encodeURIComponent(projectReview.dataset.projectReview),{method:"PATCH",body:{status:projectReview.dataset.status}});alertMessage(result.message,"success");await openProjectSpace(id,"projects");}catch(error){alertMessage(error.message,"error");projectReview.disabled=false;}return;}
     const connect = event.target.closest("[data-connect]");
     const communityOpen = event.target.closest("[data-community-open]");
     const communityChannel = event.target.closest("[data-community-channel]");

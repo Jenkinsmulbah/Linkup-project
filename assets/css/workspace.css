@@ -605,3 +605,6 @@ html:has(.workspace-body){scroll-padding-top:72px;scroll-padding-bottom:calc(82p
     padding-bottom:calc(190px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
+
+.project-space-composer{margin:18px 0 0;align-items:center}.project-space-composer input{min-width:0}.project-space-composer .btn{width:auto;white-space:nowrap}
+@media(max-width:720px){.project-space-composer{flex-direction:row}.project-space-composer .btn{width:auto}}

@@ -210,6 +210,20 @@
         <div class="section-subhead"><h2>Your projects</h2><span id="project-count" class="field-hint">0 projects</span></div>
         <div id="my-projects" class="project-list"><div class="empty-state">Your projects will appear here.</div></div>
       </section>
+
+      <section data-workspace-view="project-collaboration" hidden>
+        <div class="workspace-heading"><div><button class="content-back-link" id="project-space-back" type="button">← Back to projects</button><span class="eyebrow">PROJECT TEAM</span><h1 id="project-space-title">Project collaboration</h1><p id="project-space-summary">Private space for approved team members.</p></div></div>
+        <div class="workspace-panel">
+          <div class="section-subhead"><h2>Team members</h2><span id="project-space-team-count" class="field-hint"></span></div>
+          <div id="project-space-team" class="project-list"></div>
+          <div id="project-space-requests-wrap" hidden><div class="section-subhead"><h2>Join requests</h2></div><div id="project-space-requests" class="project-list"></div></div>
+        </div>
+        <div class="workspace-panel">
+          <div class="section-subhead"><h2>Team discussion</h2><span class="field-hint">Visible only to this project team</span></div>
+          <div id="project-space-messages" class="project-list" aria-live="polite"></div>
+          <form id="project-space-message-form" class="search-bar project-space-composer"><input name="body" maxlength="4000" required placeholder="Write to your project team"><button class="btn btn-primary" type="submit">Send</button></form>
+        </div>
+      </section>
       <section data-workspace-view="create-project" hidden>
         <div class="workspace-heading"><div><button class="content-back-link" type="button" data-go-view="projects">← Back to my projects</button><span class="eyebrow">PROJECT CREATOR</span><h1>Create a project.</h1><p>Describe what you want to build and the skills you need.</p></div></div>
         <form id="project-form" class="workspace-panel workspace-form">
