@@ -8,7 +8,7 @@
   <title>Member Workspace | LINKUP</title>
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
-  <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-16">
+  <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-17">
 </head>
 <body class="workspace-body">
   <a class="skip-link" href="#workspace-main">Skip to workspace</a>
@@ -109,7 +109,11 @@
       </section>
 
       <section data-workspace-view="profile" hidden>
-        <div class="workspace-heading"><div><span class="eyebrow">MEMBER PROFILE</span><h1>Introduce yourself.</h1><p>Share enough context for potential collaborators to understand how you can work together.</p></div></div>
+        <div class="workspace-heading workspace-action-heading"><div><span class="eyebrow">MEMBER PROFILE</span><h1>My profile</h1><p>Manage the information other members use to understand your skills, interests and goals.</p></div><button class="content-create-launch" type="button" data-go-view="edit-profile" aria-label="Edit profile" title="Edit profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button></div>
+        <div class="content-empty-panel profile-edit-prompt"><span class="content-destination-icon" aria-hidden="true">◎</span><h2>Profile settings</h2><p>Use the edit icon to update your display name, headline, biography, skills, interests, goals and visibility preferences.</p><button class="btn btn-primary" type="button" data-go-view="edit-profile">Edit profile</button></div>
+      </section>
+      <section data-workspace-view="edit-profile" hidden>
+        <div class="workspace-heading"><div><button class="content-back-link" type="button" data-go-view="profile">← Back to my profile</button><span class="eyebrow">PROFILE EDITOR</span><h1>Edit your profile.</h1><p>Update the information members see when they discover you.</p></div></div>
         <form id="profile-form" class="workspace-panel workspace-form">
           <div class="form-grid">
             <label>Display name<input name="displayName" maxlength="80" required></label>
@@ -139,9 +143,13 @@
       </section>
 
       <section data-workspace-view="projects" hidden>
-        <div class="workspace-heading"><div><span class="eyebrow">PROJECTS</span><h1>Turn an idea into a project.</h1><p>Describe what you want to build and the skills you need.</p></div></div>
+        <div class="workspace-heading workspace-action-heading"><div><span class="eyebrow">PROJECTS</span><h1>My projects</h1><p>Manage your ideas and the work you are building with others.</p></div><button class="content-create-launch" type="button" data-go-view="create-project" aria-label="Create project" title="Create project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+        <div class="section-subhead"><h2>Your projects</h2><span id="project-count" class="field-hint">0 projects</span></div>
+        <div id="my-projects" class="project-list"><div class="empty-state">Your projects will appear here.</div></div>
+      </section>
+      <section data-workspace-view="create-project" hidden>
+        <div class="workspace-heading"><div><button class="content-back-link" type="button" data-go-view="projects">← Back to my projects</button><span class="eyebrow">PROJECT CREATOR</span><h1>Create a project.</h1><p>Describe what you want to build and the skills you need.</p></div></div>
         <form id="project-form" class="workspace-panel workspace-form">
-          <h2>Create a project</h2>
           <div class="form-grid">
             <label>Project title<input name="title" maxlength="120" required placeholder="What are you building?"></label>
             <label>Short summary<input name="summary" maxlength="240" placeholder="One or two sentences about the idea"></label>
@@ -152,8 +160,6 @@
           </div>
           <div class="form-footer"><span class="field-hint">Public projects marked “Open” can appear in member discovery.</span><button class="btn btn-primary" type="submit">Create project</button></div>
         </form>
-        <div class="section-subhead"><h2>Your projects</h2><span id="project-count" class="field-hint">0 projects</span></div>
-        <div id="my-projects" class="project-list"><div class="empty-state">Your projects will appear here.</div></div>
       </section>
 
       <section data-workspace-view="communities" hidden>
@@ -336,6 +342,6 @@
 
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-16"></script>
+  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-17"></script>
 </body>
 </html>
