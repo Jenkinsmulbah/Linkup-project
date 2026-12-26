@@ -377,7 +377,7 @@
       container.innerHTML = data.connections.map(c => {
         const incoming = c.status === "pending" && c.addressee_user_id === currentUser.id;
         const outgoing = c.status === "pending" && c.requester_user_id === currentUser.id;
-        return '<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials" aria-hidden="true">' + escapeHtml(window.LINKUP_AVATAR.initials(c.display_name,c.username)) + '</div><div><h3>' + escapeHtml(c.display_name) + '</h3><div class="member-meta">@' + escapeHtml(c.username) + '</div></div></div><p>' + escapeHtml(c.headline || "LINKUP member") + '</p><div class="card-actions">' + (incoming ? '<button class="btn btn-primary btn-small" data-respond="' + c.id + '" data-status="accepted">Accept</button><button class="btn btn-secondary btn-small" data-respond="' + c.id + '" data-status="declined">Decline</button>' : '<span class="project-status">' + (outgoing ? "Request sent" : escapeHtml(c.status)) + '</span>') + '</div></article>';
+        return '<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials" aria-hidden="true">' + escapeHtml(window.LINKUP_AVATAR.initials(c.display_name,c.username)) + '</div><div><h3>' + escapeHtml(c.display_name) + '</h3><div class="member-meta">@' + escapeHtml(c.username) + '</div></div></div><p>' + escapeHtml(c.headline || "LINKUP member") + '</p><div class="card-actions">' + (incoming ? '<button class="btn btn-primary btn-small" data-respond="' + c.id + '" data-status="accepted">Accept</button><button class="btn btn-secondary btn-small" data-respond="' + c.id + '" data-status="declined">Decline</button>' : c.status === "accepted" ? '<a class="btn btn-secondary btn-small" href="messages.html">Connected · Message</a>' : '<span class="project-status">' + (outgoing ? "Request sent" : escapeHtml(c.status)) + '</span>') + '</div></article>';
       }).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
@@ -900,12 +900,15 @@
         const result = await request("/api/workspace/connections", { method: "POST", body: { userId: connect.dataset.connect } });
         alertMessage(result.message, "success");
         connect.textContent = "Request sent";
+        await loadDiscover($("#discover-form").elements.q.value);
         await refreshOverview();
       } else if (respond) {
         respond.disabled = true;
         const result = await request("/api/workspace/connections/" + encodeURIComponent(respond.dataset.respond) + "/respond", { method: "POST", body: { status: respond.dataset.status } });
         alertMessage(result.message, "success");
         await loadConnections();
+        await loadDiscover($("#discover-form").elements.q.value);
+        await refreshMessageBadge();
         await refreshOverview();
       } else if (notificationRespond) {
         notificationRespond.disabled = true;
@@ -917,6 +920,8 @@
         alertMessage(result.message, "success");
         await loadNotifications();
         await loadConnections();
+        await loadDiscover($("#discover-form").elements.q.value);
+        await refreshMessageBadge();
         await refreshOverview();
       } else if (read) {
         read.disabled = true;
