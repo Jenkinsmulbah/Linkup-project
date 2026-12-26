@@ -48,7 +48,7 @@
     list.innerHTML = state.conversations.map(c => {
       const name = c.display_name || c.username || "Member";
       const preview = String(c.last_message || c.headline || "Start a conversation");
-      const previewText = preview.length > 50 ? preview.slice(0, 50) + "…" : preview;
+      const previewText = preview;
       return `
       <button class="conversation-row ${c.id === state.activeId ? "active" : ""}" type="button" data-open-conversation="${escapeHtml(c.id)}">
         <span class="conversation-avatar">${escapeHtml(initials(name))}</span>
