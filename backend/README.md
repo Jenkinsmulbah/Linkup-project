@@ -36,7 +36,7 @@ Email delivery remains disabled until both the API key and a non-placeholder sen
 
 ## Dedicated database role
 
-Before connecting Railway, create a restricted application role rather than using the Neon project owner. In Neon SQL Editor, run the statements in `ops/create-api-role.sql` after replacing its password placeholder with a unique strong password. Then obtain a connection string for database `linkup_db` and role `linkup_api` from Neon, and store it as Railway's `DATABASE_URL`. Keep the password only in Neon/Railway secret settings.
+Before connecting Railway, create a restricted application role rather than using the Neon project owner. In Neon SQL Editor, run `ops/create-api-role.sql` after replacing its password placeholder with a unique strong password. After all application tables exist, run `ops/harden-api-role.sql` as the database owner. Then obtain a connection string for database `linkup_db` and role `linkup_api` from Neon, and store it as Railway's `DATABASE_URL`. Keep the password only in Neon/Railway secret settings. The hardened role cannot directly modify role assignments, role definitions, permissions, platform ownership or audit history; member-role assignment is exposed through a narrowly scoped SECURITY DEFINER function.
 
 ## Required environment variables
 
@@ -101,3 +101,16 @@ Do not expose production secrets in GitHub or browser code.
 ## Security limitations
 
 This is the first API implementation, not a completed production security certification. Before production launch, add automated integration tests, email-delivery monitoring, security headers review, dependency audit, operational alerts, MFA for privileged accounts, and administrative workflows with explicit permission checks and audit coverage.
+
+## Database privilege boundary
+
+The Railway runtime must use `linkup_api`, never the Neon project owner. Apply `ops/harden-api-role.sql` after all schema migrations. It revokes broad table/sequence grants and restores only the table-specific privileges used by the API. Public registration calls `linkup.assign_member_role`, a fixed-purpose function that can assign only the ordinary `member` role; direct writes to role and ownership tables remain unavailable to the runtime role.
+
+Row-Level Security is not enabled as a cosmetic control. This API currently uses a trusted server-side database role and performs authorization in backend routes. Meaningful per-user RLS requires request-scoped database transactions and identity context on every query; enabling policies without that architectural change could either break production or create policies that do not isolate users. Implement RLS as a separate tested migration after that refactor.
+
+## Remaining launch security requirements
+
+- Enforce MFA for owner and administrator accounts before exposing privileged administration workflows.
+- Age eligibility currently uses a validated date-of-birth plus explicit self-attestation; it is not identity-verified age assurance. If stronger assurance is required, select a compliant verification provider and minimize retained identity data.
+- Restrict Neon network access only after confirming stable Railway egress addresses or a supported private-network path. Enabling `block_public_connections` without a verified private route will disconnect the production API.
+- Review every production secret in Railway and rotate credentials if historical exposure is ever confirmed.
