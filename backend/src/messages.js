@@ -195,7 +195,8 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
 
   const attachmentTypes = new Set([
     "image/jpeg","image/png","image/webp","application/pdf","text/plain",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "audio/webm","audio/mp4","audio/ogg","audio/mpeg"
   ]);
   const maxAttachmentBytes = 5 * 1024 * 1024;
 
@@ -208,7 +209,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
       return res.status(400).json({error:"Choose a file smaller than 5 MB."});
     }
     const mimeType=String(req.get("X-File-Type")||"").toLowerCase();
-    if(!attachmentTypes.has(mimeType)) return res.status(415).json({error:"This file type is not supported. Use an image, PDF, text file or DOCX document."});
+    if(!attachmentTypes.has(mimeType)) return res.status(415).json({error:"This file type is not supported. Use an image, PDF, text file, DOCX document or voice recording."});
     let fileName=String(req.get("X-File-Name")||"attachment");
     try { fileName=decodeURIComponent(fileName); } catch { return res.status(400).json({error:"Invalid file name."}); }
     fileName=fileName.replace(/[\\/\u0000-\u001f\u007f]/g,"_").trim().slice(0,120)||"attachment";
