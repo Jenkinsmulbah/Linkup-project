@@ -138,13 +138,15 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
     );
     const result = await pool.query(
       `SELECT m.id,m.sender_user_id,m.body,m.created_at,m.edited_at,m.deleted_at,
-        COALESCE(mp.display_name,u.username) AS sender_name
+        COALESCE(mp.display_name,u.username) AS sender_name,
+        a.id AS attachment_id,a.file_name AS attachment_name,a.mime_type AS attachment_type,a.size_bytes AS attachment_size
        FROM (
          SELECT * FROM linkup.messages
          WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 80
        ) m
        JOIN linkup.users u ON u.id=m.sender_user_id
        LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id
+       LEFT JOIN linkup.message_attachments a ON a.message_id=m.id
        ORDER BY m.created_at ASC`,
       [id.data]
     );
@@ -177,6 +179,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
         [otherId, req.auth.user_id, parsed.data.body.slice(0, 180), id.data]
       );
       await client.query("UPDATE linkup.message_conversations SET updated_at=now() WHERE id=$1", [id.data]);
+      await client.query("SELECT pg_notify('linkup_realtime',$1)", [JSON.stringify({type:"direct_message",conversationId:id.data,recipients:[req.auth.user_id,otherId]})]);
       await audit(client, { actorUserId: req.auth.user_id, subjectUserId: otherId, eventType: "workspace.direct_message_sent", req, metadata: { conversation_id: id.data, message_id: result.rows[0].id } });
       await client.query("COMMIT");
       sent = result.rows[0];
@@ -187,6 +190,76 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
       client.release();
     }
     res.status(201).json({ message: sent });
+  }));
+
+
+  const attachmentTypes = new Set([
+    "image/jpeg","image/png","image/webp","application/pdf","text/plain",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  ]);
+  const maxAttachmentBytes = 5 * 1024 * 1024;
+
+  router.post("/conversations/:id/attachments", rateLimit({
+    windowMs:60*1000,limit:5,standardHeaders:"draft-8",legacyHeaders:false,
+    message:{error:"You are uploading too quickly. Wait a moment and try again."}
+  }), asyncRoute(async(req,res) => {
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success||!Buffer.isBuffer(req.body)||!req.body.length||req.body.length>maxAttachmentBytes) {
+      return res.status(400).json({error:"Choose a file smaller than 5 MB."});
+    }
+    const mimeType=String(req.get("X-File-Type")||"").toLowerCase();
+    if(!attachmentTypes.has(mimeType)) return res.status(415).json({error:"This file type is not supported. Use an image, PDF, text file or DOCX document."});
+    let fileName=String(req.get("X-File-Name")||"attachment");
+    try { fileName=decodeURIComponent(fileName); } catch { return res.status(400).json({error:"Invalid file name."}); }
+    fileName=fileName.replace(/[\\/\u0000-\u001f\u007f]/g,"_").trim().slice(0,120)||"attachment";
+    const conversation=await getConversation(id.data,req.auth.user_id);
+    if(!conversation) return res.status(404).json({error:"Conversation not found."});
+    const otherId=conversation.participant_one_id===req.auth.user_id?conversation.participant_two_id:conversation.participant_one_id;
+    if(await isBlocked(req.auth.user_id,otherId)) return res.status(403).json({error:"Messaging is unavailable between these accounts."});
+    const client=await pool.connect();
+    let uploaded;
+    try {
+      await client.query("BEGIN");
+      const message=await client.query(
+        "INSERT INTO linkup.messages(conversation_id,sender_user_id,body) VALUES($1,$2,$3) RETURNING id,sender_user_id,body,created_at",
+        [id.data,req.auth.user_id,"Attachment: "+fileName]
+      );
+      const attachment=await client.query(
+        "INSERT INTO linkup.message_attachments(message_id,conversation_id,uploaded_by_user_id,file_name,mime_type,size_bytes,content) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,file_name,mime_type,size_bytes",
+        [message.rows[0].id,id.data,req.auth.user_id,fileName,mimeType,req.body.length,req.body]
+      );
+      await client.query(
+        "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'direct_message','New message',$3,$4)",
+        [otherId,req.auth.user_id,"Shared a file: "+fileName,id.data]
+      );
+      await client.query("UPDATE linkup.message_conversations SET updated_at=now() WHERE id=$1",[id.data]);
+      await audit(client,{actorUserId:req.auth.user_id,subjectUserId:otherId,eventType:"workspace.direct_message_attachment_sent",req,metadata:{conversation_id:id.data,message_id:message.rows[0].id,attachment_id:attachment.rows[0].id,size_bytes:req.body.length}});
+      await client.query("SELECT pg_notify('linkup_realtime',$1)",[JSON.stringify({type:"direct_message",conversationId:id.data,recipients:[req.auth.user_id,otherId]})]);
+      await client.query("COMMIT");
+      uploaded={message:message.rows[0],attachment:attachment.rows[0]};
+    } catch(error) {
+      try { await client.query("ROLLBACK"); } catch (_) {}
+      throw error;
+    } finally { client.release(); }
+    res.status(201).json(uploaded);
+  }));
+
+  router.get("/attachments/:id", asyncRoute(async(req,res) => {
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid attachment."});
+    const result=await pool.query(
+      "SELECT a.file_name,a.mime_type,a.size_bytes,a.content FROM linkup.message_attachments a JOIN linkup.message_conversations c ON c.id=a.conversation_id JOIN linkup.messages m ON m.id=a.message_id WHERE a.id=$1 AND (c.participant_one_id=$2 OR c.participant_two_id=$2) AND c.closed_at IS NULL AND m.deleted_at IS NULL",
+      [id.data,req.auth.user_id]
+    );
+    if(!result.rowCount) return res.status(404).json({error:"Attachment not found."});
+    const file=result.rows[0];
+    const safeName=file.file_name.replace(/[^A-Za-z0-9._ -]/g,"_").replace(/["\\]/g,"_").slice(0,120)||"attachment";
+    res.set("Content-Type",file.mime_type);
+    res.set("Content-Length",String(file.size_bytes));
+    res.set("Content-Disposition",'attachment; filename="'+safeName+'"');
+    res.set("X-Content-Type-Options","nosniff");
+    res.set("Cache-Control","private, no-store");
+    res.send(file.content);
   }));
 
   router.delete("/messages/:id", asyncRoute(async (req, res) => {
