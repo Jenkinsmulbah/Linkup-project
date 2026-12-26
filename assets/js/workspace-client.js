@@ -290,6 +290,7 @@
     section.dataset.backTo=backTo;
     switchView("project-collaboration");
     $("#project-space-title").textContent="Loading project…";
+    $("#project-space-message-form").hidden=false;
     $("#project-space-team").innerHTML='<div class="empty-state">Loading team…</div>';
     $("#project-space-messages").innerHTML='<div class="empty-state">Loading discussion…</div>';
     try {
