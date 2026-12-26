@@ -355,7 +355,8 @@
   let activeVoiceRecorder=null, activeVoiceStream=null, voiceChunks=[], voiceStartedAt=0, voiceTimer=null, voiceFrame=0, voiceAnalyser=null, voiceAudioContext=null, voiceMode="idle", voiceLocked=false, voiceStartPoint=null, voiceConversationId=null;
   const voicePanel=$("#voice-recording-panel"), voiceCanvas=$("#voice-recording-waveform"), voiceMic=$("#message-microphone");
   const voicePause=$("#voice-pause"), voiceSend=$("#voice-send"), voiceCancel=$("#voice-cancel");
-  const voiceTime=$("#voice-recording-time"), voiceHint=$("#voice-recording-hint"), voiceStop=$("#voice-stop"), voicePreviewAudio=$("#voice-recording-preview");\n  let pendingVoiceFile=null,pendingVoiceUrl=null;
+  const voiceTime=$("#voice-recording-time"), voiceHint=$("#voice-recording-hint"), voiceStop=$("#voice-stop"), voicePreviewAudio=$("#voice-recording-preview");
+  let pendingVoiceFile=null,pendingVoiceUrl=null;
   const voiceMaxBytes=5*1024*1024;
   function formatVoiceTime(seconds){const s=Math.max(0,Math.floor(seconds||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
   function stopVoiceVisuals(){
