@@ -54,6 +54,16 @@
         ${Number(c.unread_count) ? '<span class="unread-pill">'+Number(c.unread_count)+'</span>' : ""}
       </button>`;
     }).join("");
+    renderActiveMembers();
+  }
+  function renderActiveMembers() {
+    const box = $("#active-members-list");
+    if (!box) return;
+    const active = state.conversations.filter(c => c.is_online);
+    box.innerHTML = active.map(c => {
+      const name = c.display_name || c.username || "Member";
+      return '<button type="button" class="active-member" data-open-conversation="' + escapeHtml(c.id) + '"><span class="active-member-avatar">' + escapeHtml(initials(name)) + '<i></i></span><span>' + escapeHtml(name) + '</span></button>';
+    }).join("") || '<p class="active-members-empty">No connections active right now.</p>';
   }
   async function loadConversations() {
     const data = await request("/api/messages/conversations");
@@ -307,6 +317,9 @@
       const user = await auth.json();
       window.LINKUP_CURRENT_USER_ID = user.user?.id || user.id || "";
       await loadConversations();
+      const pingPresence = () => request("/presence", {method:"POST", body:{}}).catch(() => {});
+      pingPresence();
+      state.presencePoll = setInterval(pingPresence, 30000);
       state.poll = setInterval(() => {
         if (document.hidden) return;
         loadConversationSummaryOnly().catch(() => {});
@@ -319,7 +332,7 @@
     loadConversationSummaryOnly().catch(() => {});
     refreshThread().catch(() => {});
   });
-  window.addEventListener("beforeunload", () => { if (state.poll) clearInterval(state.poll); });
+  window.addEventListener("beforeunload", () => { if (state.poll) clearInterval(state.poll); if (state.presencePoll) clearInterval(state.presencePoll); });
   $("#logout-link").addEventListener("click", async () => {
     try { await request("/api/auth/logout", { method:"POST", body:{} }); } catch (_) {}
     window.location.replace("login.html");
