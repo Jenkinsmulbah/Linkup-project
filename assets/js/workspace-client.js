@@ -59,7 +59,7 @@
   function switchView(name) {
     $$("[data-workspace-view]").forEach(section => { section.hidden = section.dataset.workspaceView !== name; });
     $$(".workspace-nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
-    const loaders = { profile: loadProfile, communities: () => { loadCommunities(); loadCommunityInvitations(); }, discover: loadDiscover, "discover-projects": loadDiscoverProjects, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
+    const loaders = { profile: loadProfile, "edit-profile": loadProfile, communities: () => { loadCommunities(); loadCommunityInvitations(); }, discover: loadDiscover, "discover-projects": loadDiscoverProjects, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
     if (loaders[name]) loaders[name]();
   }
 
@@ -111,16 +111,24 @@
   }
 
   async function loadProfile() {
+    const form = $("#profile-form");
+    if (!form) return;
     try {
       const data = await request("/api/workspace/profile");
-      const p = data.profile;
+      const p = data.profile || {};
       profile = p;
-      const form = $("#profile-form");
-      for (const [field, key] of [["displayName","display_name"],["headline","headline"],["bio","bio"],["city","city"],["country","country"]]) form.elements[field].value = p[key] || "";
-      for (const [field, key] of [["skills","skills"],["interests","interests"],["goals","goals"]]) form.elements[field].value = (p[key] || []).join(", ");
-      form.elements.discoverable.checked = p.discoverable;
-      form.elements.openToCollaborate.checked = p.open_to_collaborate;
-    } catch (error) { alertMessage(error.message, "error"); }
+      for (const [field, key] of [["displayName","display_name"],["headline","headline"],["bio","bio"],["city","city"],["country","country"]]) {
+        form.elements[field].value = p[key] || "";
+      }
+      for (const [field, key] of [["skills","skills"],["interests","interests"],["goals","goals"]]) {
+        form.elements[field].value = Array.isArray(p[key]) ? p[key].join(", ") : "";
+      }
+      form.elements.discoverable.checked = Boolean(p.discoverable);
+      form.elements.openToCollaborate.checked = Boolean(p.open_to_collaborate);
+      if (!$("#profile-inline-preview").hidden) renderInlineProfilePreview();
+    } catch (error) {
+      alertMessage(error.message, "error");
+    }
   }
 
   async function loadDiscover(query = "") {
@@ -464,16 +472,19 @@
     $("#profile-preview-collaboration").textContent = form.elements.openToCollaborate.checked ? "Open to collaboration" : "Not currently seeking collaboration";
   }
 
-  $("#profile-preview-button").addEventListener("click", () => {
-    const preview = $("#profile-inline-preview");
-    const button = $("#profile-preview-button");
-    const opening = preview.hidden;
-    if (opening) renderInlineProfilePreview();
-    preview.hidden = !opening;
-    button.setAttribute("aria-expanded", String(opening));
-    button.textContent = opening ? "Hide preview" : "Preview profile";
-    if (opening) preview.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
+  const profilePreviewButton = $("#profile-preview-button");
+  if (profilePreviewButton) {
+    profilePreviewButton.addEventListener("click", () => {
+      const preview = $("#profile-inline-preview");
+      if (!preview) return;
+      const opening = preview.hidden;
+      if (opening) renderInlineProfilePreview();
+      preview.hidden = !opening;
+      profilePreviewButton.setAttribute("aria-expanded", String(opening));
+      profilePreviewButton.textContent = opening ? "Hide preview" : "Preview profile";
+      if (opening) requestAnimationFrame(() => preview.scrollIntoView({ behavior: "smooth", block: "start" }));
+    });
+  }
 
   $("#profile-form").addEventListener("input", event => {
     if (!$("#profile-inline-preview").hidden && event.target !== $("#profile-preview-button")) renderInlineProfilePreview();
