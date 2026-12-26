@@ -548,3 +548,25 @@
 .content-back-link{display:block;margin:0 0 12px;padding:5px 0;border:0;background:transparent;color:var(--blue);font:inherit;font-size:.82rem;font-weight:750;cursor:pointer}
 .profile-edit-prompt{max-width:760px;min-height:190px}
 @media(max-width:720px){.workspace-action-heading{align-items:center}.content-create-launch{width:44px;height:44px;flex-basis:44px}.profile-edit-prompt{padding:20px}}
+
+
+/* Inline member-profile preview: rendered inside the profile editor, without navigation. */
+.profile-inline-preview{margin-top:18px;scroll-margin-top:18px}
+.profile-inline-preview[hidden]{display:none!important}
+.profile-preview-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:17px}
+.profile-preview-heading h2{margin:5px 0;font-size:1.12rem}
+.profile-preview-heading p{margin:0;color:var(--muted);font-size:.8rem}
+.profile-preview-badge{padding:5px 9px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:.7rem;font-weight:750}
+.profile-preview-card{max-width:760px;padding:clamp(17px,3vw,25px);border:1px solid var(--line);border-radius:15px;background:var(--bg)}
+.profile-preview-identity{display:flex;align-items:center;gap:14px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.profile-preview-avatar{width:58px;height:58px;flex:0 0 58px;display:grid;place-items:center;border-radius:50%;background:var(--blue-soft);color:var(--blue);font-size:1.05rem;font-weight:850}
+.profile-preview-identity h3{margin:0 0 4px;font-size:1.12rem}
+.profile-preview-identity p{margin:0;color:var(--muted);font-size:.85rem}
+.profile-preview-identity small{display:block;margin-top:4px;color:var(--muted);font-size:.75rem}
+.profile-preview-section{margin-top:17px}
+.profile-preview-section h4{margin:0 0 7px;font-size:.78rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.profile-preview-section>p{margin:0;white-space:pre-wrap;line-height:1.6;font-size:.88rem}
+.profile-preview-tags{display:flex;flex-wrap:wrap;gap:7px}
+.profile-preview-tag{padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:.76rem}
+.profile-preview-status{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;padding-top:15px;border-top:1px solid var(--line)}
+.profile-preview-status span{padding:6px 9px;border-radius:8px;background:var(--blue-soft);color:var(--blue);font-size:.72rem;font-weight:700}
