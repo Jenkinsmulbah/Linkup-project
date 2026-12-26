@@ -260,6 +260,8 @@
       $("#community-member-list").innerHTML=members.members.map(m=>'<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials">'+escapeHtml(window.LINKUP_AVATAR.initials(m.display_name,m.username))+'</div><div><h3>'+escapeHtml(m.display_name)+'</h3><div class="member-meta">@'+escapeHtml(m.username)+' · '+escapeHtml(m.role)+'</div></div></div><p>'+escapeHtml(m.headline||"LINKUP member")+'</p>'+((role==="owner"&&m.role!=="owner")?'<div class="card-actions"><select data-community-role-select="'+escapeHtml(m.user_id)+'"><option value="member" '+(m.role==="member"?"selected":"")+'>Member</option><option value="moderator" '+(m.role==="moderator"?"selected":"")+'>Moderator</option><option value="admin" '+(m.role==="admin"?"selected":"")+'>Administrator</option></select><button class="btn btn-secondary btn-small" type="button" data-community-role-save="'+escapeHtml(m.user_id)+'">Save role</button></div>':"")+((["owner","admin","moderator"].includes(role)&&m.role!=="owner"&&m.user_id!==currentUser.id)?'<div class="card-actions"><button class="btn btn-ghost btn-small" type="button" data-community-member-remove="'+escapeHtml(m.user_id)+'">Remove member</button></div>':"")+'</article>').join("");
       if(channels.channels.length){
         const first=channels.channels[0];
+        const firstChannelButton=$("#community-channel-list [data-community-channel]");
+        if(firstChannelButton)firstChannelButton.classList.add("active");
         activeCommunityChannel=first.id;
         $("#community-post-channel-label").textContent="Posting in "+first.name;
         await loadCommunityPosts(first.id);
