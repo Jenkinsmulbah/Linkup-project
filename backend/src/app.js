@@ -528,6 +528,75 @@ app.post("/api/auth/password/change", requireAuth, asyncRoute(async (req, res) =
   res.json({ message: "Password changed. Log in again with your new password." });
 }));
 
+
+app.get("/api/auth/mfa/status", requireAuth, asyncRoute(async (req, res) => {
+  const [mfa, privileged] = await Promise.all([
+    pool.query("SELECT enabled_at FROM linkup.user_mfa WHERE user_id = $1", [req.auth.user_id]),
+    pool.query("SELECT EXISTS (SELECT 1 FROM linkup.user_roles ur JOIN linkup.roles r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.role_key IN ('owner', 'admin')) AS is_privileged", [req.auth.user_id])
+  ]);
+  res.set("Cache-Control", "no-store");
+  res.json({ enabled: Boolean(mfa.rows[0]?.enabled_at), required: Boolean(privileged.rows[0]?.is_privileged) });
+}));
+
+app.post("/api/auth/mfa/enroll", requireAuth, asyncRoute(async (req, res) => {
+  const parsed = z.object({ currentPassword: z.string().min(1).max(128) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter your current password to begin MFA setup." });
+  const account = await pool.query("SELECT password_hash, email FROM linkup.users WHERE id = $1", [req.auth.user_id]);
+  if (!account.rowCount || !(await verifyPassword(account.rows[0].password_hash, parsed.data.currentPassword))) return res.status(403).json({ error: "Current password is incorrect." });
+  const existing = await pool.query("SELECT enabled_at FROM linkup.user_mfa WHERE user_id = $1", [req.auth.user_id]);
+  if (existing.rows[0]?.enabled_at) return res.status(409).json({ error: "MFA is already enabled. Disable it with your current authenticator code before replacing it." });
+  let secret, encrypted;
+  try { secret = generateTotpSecret(); encrypted = encryptSecret(secret); }
+  catch { return res.status(503).json({ error: "MFA is not configured on the server yet." }); }
+  await pool.query(
+    "INSERT INTO linkup.user_mfa (user_id, secret_ciphertext, secret_iv, secret_tag, enabled_at, updated_at) VALUES ($1, $2, $3, $4, NULL, now()) ON CONFLICT (user_id) DO UPDATE SET secret_ciphertext = EXCLUDED.secret_ciphertext, secret_iv = EXCLUDED.secret_iv, secret_tag = EXCLUDED.secret_tag, enabled_at = NULL, updated_at = now()",
+    [req.auth.user_id, encrypted.secret_ciphertext, encrypted.secret_iv, encrypted.secret_tag]
+  );
+  res.set("Cache-Control", "no-store");
+  res.json({ message: "Add this account to an authenticator app, then confirm with its six-digit code.", secret, otpauthUri: provisioningUri(secret, account.rows[0].email) });
+}));
+
+app.post("/api/auth/mfa/confirm", requireAuth, asyncRoute(async (req, res) => {
+  const parsed = z.object({ code: z.string().regex(/^\d{6}$/) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter the six-digit code from your authenticator app." });
+  const pending = await pool.query("SELECT secret_ciphertext, secret_iv, secret_tag, enabled_at FROM linkup.user_mfa WHERE user_id = $1", [req.auth.user_id]);
+  if (!pending.rowCount || pending.rows[0].enabled_at) return res.status(409).json({ error: "Start MFA setup before confirming it." });
+  let valid = false;
+  try { valid = verifyTotp(decryptSecret(pending.rows[0]), parsed.data.code); } catch { valid = false; }
+  if (!valid) return res.status(400).json({ error: "The authenticator code is not valid. Check your device time and try again." });
+  const codes = Array.from({ length: 10 }, () => recoveryCode());
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("UPDATE linkup.user_mfa SET enabled_at = now(), updated_at = now() WHERE user_id = $1", [req.auth.user_id]);
+    await client.query("DELETE FROM linkup.user_mfa_recovery_codes WHERE user_id = $1", [req.auth.user_id]);
+    for (const code of codes) await client.query("INSERT INTO linkup.user_mfa_recovery_codes (user_id, code_hash) VALUES ($1, $2)", [req.auth.user_id, hashStoredToken(code)]);
+    await audit(client, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "auth.mfa_enabled", req });
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
+  res.set("Cache-Control", "no-store");
+  res.json({ message: "Authenticator-based MFA is enabled. Save these recovery codes somewhere safe; they are shown only once.", recoveryCodes: codes });
+}));
+
+app.post("/api/auth/mfa/disable", requireAuth, asyncRoute(async (req, res) => {
+  const parsed = z.object({ currentPassword: z.string().min(1).max(128), code: z.string().regex(/^\d{6}$/) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter your current password and authenticator code." });
+  const [account, mfa] = await Promise.all([
+    pool.query("SELECT password_hash FROM linkup.users WHERE id = $1", [req.auth.user_id]),
+    pool.query("SELECT secret_ciphertext, secret_iv, secret_tag, enabled_at FROM linkup.user_mfa WHERE user_id = $1", [req.auth.user_id])
+  ]);
+  if (!account.rowCount || !(await verifyPassword(account.rows[0].password_hash, parsed.data.currentPassword))) return res.status(403).json({ error: "Current password is incorrect." });
+  if (!mfa.rowCount || !mfa.rows[0].enabled_at) return res.status(409).json({ error: "MFA is not enabled." });
+  let valid = false;
+  try { valid = verifyTotp(decryptSecret(mfa.rows[0]), parsed.data.code); } catch { valid = false; }
+  if (!valid) return res.status(403).json({ error: "Authenticator code is incorrect." });
+  await pool.query("DELETE FROM linkup.user_mfa_recovery_codes WHERE user_id = $1", [req.auth.user_id]);
+  await pool.query("DELETE FROM linkup.user_mfa WHERE user_id = $1", [req.auth.user_id]);
+  await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "auth.mfa_disabled", req });
+  res.json({ message: "MFA has been disabled. Privileged tools remain locked until it is enabled again." });
+}));
+
 app.get("/api/admin/audit-logs", requireAuth, requirePermission("audit_logs.read"), asyncRoute(async (req, res) => {
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
   const result = await pool.query(
