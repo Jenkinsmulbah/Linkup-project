@@ -302,6 +302,7 @@
     if(choice==="camera")$("#message-camera-file").click();
     if(choice==="gallery")$("#message-gallery-file").click();
   });
+  $("#message-file-attach").addEventListener("click",()=>$("#message-file").click());
   $("#message-camera").addEventListener("click",()=>$("#message-camera-file").click());
   $("#message-gallery").addEventListener("click",()=>$("#message-gallery-file").click());
   uploadFromInput($("#message-file"));uploadFromInput($("#message-camera-file"));uploadFromInput($("#message-gallery-file"));
