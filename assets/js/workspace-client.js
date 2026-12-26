@@ -11,6 +11,7 @@
   let activeCommunityRole = "member";
   let communityPage = 1;
   let communityMembershipFilter = "all";
+  let communityMembersCache = [];
 
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
@@ -288,7 +289,8 @@
       const memberTotal=Number(members.total ?? members.members.length);
       $("#community-room-member-count").textContent=memberTotal+" "+(memberTotal===1?"member":"members");
       $("#community-menu-members").textContent="View members ("+memberTotal+")";
-      renderCommunityMembers(members.members);
+      communityMembersCache=members.members;
+      renderCommunityMembers(communityMembersCache);
       $("#community-members-summary").textContent=memberTotal+" "+(memberTotal===1?"member":"members")+" in this community";
       $("#community-member-search").value="";
       if(channels.channels.length){
@@ -544,7 +546,7 @@
     $("#community-room").classList.remove("members-screen-open");
   });
   $("#community-member-search").addEventListener("input",()=>{
-    request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/members").then(data=>renderCommunityMembers(data.members)).catch(error=>alertMessage(error.message,"error"));
+    renderCommunityMembers(communityMembersCache);
   });
   $("#community-room-close").addEventListener("click",()=>{ $("#community-room").hidden=true; $("#community-room").closest("[data-workspace-view]").classList.remove("community-room-open"); $("#community-menu").hidden=true; activeCommunity=null; activeCommunityChannel=null; });
   $("#community-menu-trigger").addEventListener("click",()=>{
