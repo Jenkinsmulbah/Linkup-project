@@ -262,17 +262,97 @@
     return data;
   }
 
-  $("#message-attach").addEventListener("click",()=>$("#message-file").click());
-  $("#message-file").addEventListener("change",async event=>{
-    const input=event.currentTarget;
-    const file=input.files?.[0];
-    if(!file)return;
-    if(file.size>5*1024*1024){status("Files must be 5 MB or smaller.","error");event.currentTarget.value="";return;}
-    const button=$("#message-attach");button.disabled=true;status("Uploading "+file.name+"…");
-    try{const conversationId=state.activeId;await uploadAttachment(file);status("File shared.","success");if(state.activeId===conversationId)await refreshThread({forceBottom:true});await loadConversationSummaryOnly();}
-    catch(error){status(error.message,"error");}
-    finally{button.disabled=false;input.value="";}
+  const composerForm=$("#message-compose"), messageField=$("#message-input"), sendButton=$("#message-send");
+  const attachmentMenu=$("#attachment-menu"), emojiPicker=$("#emoji-picker");
+  function closeComposerPopovers(){attachmentMenu.hidden=true;emojiPicker.hidden=true;}
+  function updateComposerMode(){
+    const hasText=Boolean(messageField.value.trim());
+    sendButton.classList.toggle("has-text",hasText);
+    sendButton.setAttribute("aria-label",hasText?"Send message":"Send a thumbs up");
+    sendButton.title=hasText?"Send message":"Send 👍";
+  }
+  function insertComposerText(value){
+    const start=messageField.selectionStart??messageField.value.length;
+    const end=messageField.selectionEnd??start;
+    messageField.setRangeText(value,start,end,"end");
+    messageField.dispatchEvent(new Event("input",{bubbles:true}));
+    messageField.focus();
+  }
+  function uploadFromInput(input){
+    input.addEventListener("change",async event=>{
+      const file=event.currentTarget.files?.[0];if(!file)return;
+      if(file.size>5*1024*1024){status("Files must be 5 MB or smaller.","error");event.currentTarget.value="";return;}
+      const conversationId=state.activeId;
+      const controls=[...composerForm.querySelectorAll("button")];controls.forEach(b=>b.disabled=true);
+      status("Uploading "+file.name+"…");
+      try{await uploadAttachment(file);status("File shared.","success");if(state.activeId===conversationId)await refreshThread({forceBottom:true});await loadConversationSummaryOnly();}
+      catch(error){status(error.message,"error");}
+      finally{controls.forEach(b=>b.disabled=false);event.currentTarget.value="";}
+    });
+  }
+  $("#message-attach").addEventListener("click",()=>{closeComposerPopovers();attachmentMenu.hidden=false;});
+  $("#attachment-menu").addEventListener("click",event=>{
+    const choice=event.target.closest("[data-attachment-choice]")?.dataset.attachmentChoice;if(!choice)return;
+    closeComposerPopovers();
+    if(choice==="file")$("#message-file").click();
+    if(choice==="camera")$("#message-camera-file").click();
+    if(choice==="gallery")$("#message-gallery-file").click();
   });
+  $("#message-camera").addEventListener("click",()=>$("#message-camera-file").click());
+  $("#message-gallery").addEventListener("click",()=>$("#message-gallery-file").click());
+  uploadFromInput($("#message-file"));uploadFromInput($("#message-camera-file"));uploadFromInput($("#message-gallery-file"));
+  $("#message-emoji").addEventListener("click",()=>{attachmentMenu.hidden=true;emojiPicker.hidden=!emojiPicker.hidden;});
+  $("#emoji-picker").addEventListener("click",event=>{
+    const emoji=event.target.closest("[data-emoji]")?.dataset.emoji;if(emoji)insertComposerText(emoji);
+    emojiPicker.hidden=true;
+  });
+  messageField.addEventListener("input",()=>{
+    updateComposerMode();
+    messageField.style.height="auto";
+    messageField.style.height=Math.min(messageField.scrollHeight,120)+"px";
+  });
+  messageField.addEventListener("keydown",event=>{
+    if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();composerForm.requestSubmit();}
+    if(event.key==="Escape")closeComposerPopovers();
+  });
+  document.addEventListener("click",event=>{
+    if(!event.target.closest(".composer-action-wrap")&&!event.target.closest(".composer-field"))closeComposerPopovers();
+  });
+  $("#message-microphone").addEventListener("click",async()=>{
+    const mic=$("#message-microphone");
+    if(mic.dataset.recording==="true"){mic.dataset.stopRecording="true";return;}
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){status("Voice recording is not supported by this browser.","error");return;}
+    if(!state.activeId){status("Open a conversation before recording.","info");return;}
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      const preferred=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"].find(type=>MediaRecorder.isTypeSupported(type));
+      const recorder=new MediaRecorder(stream,preferred?{mimeType:preferred}:undefined),chunks=[];
+      mic.dataset.recording="true";mic.classList.add("is-recording");mic.setAttribute("aria-label","Stop recording");mic.title="Stop and send voice message";
+      status("Recording voice message. Tap the microphone again to send.");
+      recorder.addEventListener("dataavailable",event=>{if(event.data.size)chunks.push(event.data);});
+      recorder.addEventListener("stop",async()=>{
+        stream.getTracks().forEach(track=>track.stop());
+        mic.dataset.recording="false";mic.classList.remove("is-recording");mic.removeAttribute("aria-label");mic.setAttribute("aria-label","Record a voice message");mic.title="Record voice message";
+        if(!chunks.length){status("No audio was recorded.","error");return;}
+        const blob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});
+        const ext=blob.type.includes("mp4")?"m4a":blob.type.includes("ogg")?"ogg":"webm";
+        const file=new File([blob],"Voice message."+ext,{type:blob.type.split(";")[0]});
+        const conversationId=state.activeId;
+        mic.disabled=true;
+        try{await uploadAttachment(file);status("Voice message sent.","success");if(state.activeId===conversationId)await refreshThread({forceBottom:true});await loadConversationSummaryOnly();}
+        catch(error){status(error.message,"error");}
+        finally{mic.disabled=false;}
+      });
+      recorder.start();
+      mic.onclick=()=>{if(recorder.state==="recording")recorder.stop();mic.onclick=null;};
+      mic.addEventListener("click",()=>{if(recorder.state==="recording")recorder.stop();},{once:true});
+    }catch(error){status(error.name==="NotAllowedError"?"Allow microphone access to record a voice message.":error.message,"error");}
+  });
+  if(window.visualViewport){
+    const updateViewport=()=>document.documentElement.style.setProperty("--chat-visual-height",window.visualViewport.height+"px");
+    window.visualViewport.addEventListener("resize",updateViewport);window.visualViewport.addEventListener("scroll",updateViewport);updateViewport();
+  }
+  updateComposerMode();
 
   let realtimeSocket=null,realtimeRetry=1000,realtimeTimer=null;
   function connectRealtime() {
@@ -301,20 +381,19 @@
     }
   }
 
-  $("#message-compose").addEventListener("submit", async (event) => {
+  composerForm.addEventListener("submit", async event=>{
     event.preventDefault();
-    const field = $("#message-input");
-    const body = field.value.trim();
-    if (!body || !state.activeId) return;
-    const send = $("#message-send");
-    send.disabled = true;
-    try {
-      const conversationId = state.activeId;
-      await request("/api/messages/conversations/" + encodeURIComponent(conversationId) + "/messages", { method:"POST", body:{ body } });
-      field.value = "";
-      if (state.activeId === conversationId) await refreshThread({ forceBottom: true });
-    } catch (error) { status(error.message, "error"); }
-    finally { send.disabled = false; }
+    const body=messageField.value.trim()||"👍";
+    if(!state.activeId)return;
+    if(!body.trim())return;
+    sendButton.disabled=true;
+    try{
+      const conversationId=state.activeId;
+      await request("/api/messages/conversations/"+encodeURIComponent(conversationId)+"/messages",{method:"POST",body:{body}});
+      messageField.value="";messageField.style.height="auto";updateComposerMode();
+      if(state.activeId===conversationId)await refreshThread({forceBottom:true});
+    }catch(error){status(error.message,"error");}
+    finally{sendButton.disabled=false;messageField.focus();}
   });
   $("#conversation-list").addEventListener("click", (event) => {
     const button = event.target.closest("[data-open-conversation]");
