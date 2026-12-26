@@ -28,6 +28,8 @@ REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA linkup FROM linkup_api;
 GRANT SELECT, INSERT, UPDATE ON TABLE linkup.users TO linkup_api;
 GRANT SELECT, INSERT, UPDATE ON TABLE linkup.sessions TO linkup_api;
 GRANT SELECT, INSERT, UPDATE ON TABLE linkup.account_tokens TO linkup_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE linkup.user_mfa, linkup.user_mfa_recovery_codes TO linkup_api;
+GRANT USAGE, SELECT ON SEQUENCE linkup.user_mfa_recovery_codes_id_seq TO linkup_api;
 GRANT SELECT, INSERT ON TABLE linkup.audit_logs TO linkup_api;
 GRANT USAGE, SELECT ON SEQUENCE linkup.audit_logs_id_seq TO linkup_api;
 
