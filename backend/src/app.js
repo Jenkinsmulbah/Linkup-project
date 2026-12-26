@@ -613,6 +613,7 @@ app.get("/api/admin/audit-logs", requireAuth, requirePermission("audit_logs.read
 
 app.use((error, req, res, _next) => {
   if (error.message === "Origin is not allowed.") return res.status(403).json({ error: "Origin is not allowed." });
+  if (error.type === "entity.too.large") return res.status(413).json({ error: "Files must be 5 MB or smaller." });
   console.error("API request failed:", error.code || error.message);
   if (res.headersSent) return;
   res.status(500).json({ error: "An unexpected server error occurred." });
