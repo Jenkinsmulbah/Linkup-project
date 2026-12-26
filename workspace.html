@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0b1424">
   <meta name="description" content="Your LINKUP member workspace.">
-  <title>Member Workspace | LINKUP</title>
+  <title>Chats | LINKUP</title>
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-22">
+  <link rel="stylesheet" href="assets/css/messages.css?v=20261226-06">
+  <link rel="stylesheet" href="assets/css/app-shell.css?v=20261226-01">
 </head>
 <body class="workspace-body">
   <a class="skip-link" href="#workspace-main">Skip to workspace</a>
@@ -19,40 +21,79 @@
         <span class="brand-word">LINK<span>UP</span></span>
       </a>
       <div class="workspace-top-actions">
-        <span class="workspace-user" id="workspace-user-label">Member workspace</span>
-        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">◐</button>
-        <button class="btn btn-secondary btn-small" type="button" id="logout-button">Log out</button>
+        <span class="workspace-user" id="workspace-user-label" hidden>Member workspace</span>
+        <button class="app-header-icon" type="button" id="global-search-button" aria-label="Search chats and connections" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
+        <div class="app-menu-wrap">
+          <button class="app-header-icon app-menu-toggle" type="button" id="app-menu-toggle" aria-label="Open menu" aria-haspopup="true" aria-expanded="false">⋮</button>
+          <div class="app-menu" id="app-menu" role="menu" hidden>
+            <div class="profile-completion-link">
+          <span class="profile-completion-icon" aria-hidden="true">✓</span>
+          <div><strong>Profile completion</strong><div class="progress-track"><span id="profile-progress-bar"></span></div><div class="progress-meta"><strong id="profile-progress-text">Profile setup</strong></div><div class="profile-checks" id="profile-checks"></div></div>
+          <a href="#profile" data-go-view="profile">Edit profile</a>
+        </div>
+            <button class="app-menu-item" type="button" data-view="profile" role="menuitem">My profile</button>
+            <button class="app-menu-item" type="button" data-view="connections" role="menuitem">Connections</button>
+            <button class="app-menu-item" type="button" data-go-view="guides" role="menuitem">Guides &amp; Help</button>
+            <button class="app-menu-item" type="button" data-go-view="policies" role="menuitem">Policies</button>
+            <button class="app-menu-item" type="button" data-view="settings" role="menuitem">Account security</button>
+            <button class="app-menu-item app-theme-item" type="button" data-theme-toggle role="menuitem">Switch theme</button>
+            <button class="app-menu-item app-logout-item" type="button" id="logout-button" role="menuitem">Log out</button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
 
   <main id="workspace-main" class="workspace-shell">
-    <aside class="workspace-sidebar" aria-label="Workspace navigation">
-      <div class="workspace-sidebar-label">NAVIGATION</div>
-      <div class="workspace-nav-primary" aria-label="Main navigation">
-        <button class="workspace-nav active" type="button" data-view="home" aria-label="Home" title="Home" data-tooltip="Home"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></span></button>
-        <button class="workspace-nav" type="button" data-view="discover" aria-label="Discover people" title="Discover people" data-tooltip="Discover"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></span></button>
-        <button class="workspace-nav" type="button" data-view="projects" aria-label="My projects" title="My projects" data-tooltip="Projects"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5z"/><path d="M8 13h8M8 16h5"/></svg></span></button>
-        <a class="workspace-nav" href="messages.html" aria-label="Messages" title="Messages" data-tooltip="Messages"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.8A2.5 2.5 0 0 1 4 13.5z"/><path d="M8 8h8M8 12h5"/></svg></span><span class="nav-count" id="message-count" hidden>0</span></a>
-        <button class="workspace-nav" type="button" data-view="communities" aria-label="Communities" title="Communities" data-tooltip="Communities"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M2.8 19a6.2 6.2 0 0 1 12.4 0M16 5.2a3.1 3.1 0 0 1 0 5.9M17 13a5.1 5.1 0 0 1 4.2 5"/></svg></span></button>
-        <button class="workspace-nav" type="button" data-view="notifications" aria-label="Activity and notifications" title="Activity" data-tooltip="Activity"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span><span class="nav-count" id="notification-count" hidden>0</span></button>
-        <button class="workspace-nav mobile-more-toggle" type="button" aria-expanded="false" aria-controls="workspace-more-nav" aria-label="More navigation" title="More" data-tooltip="More"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg></span></button>
-      </div>
-      <div class="workspace-nav-secondary" id="workspace-more-nav" aria-label="More navigation">
-        <button class="workspace-nav" type="button" data-view="profile" aria-label="My profile" title="My profile" data-tooltip="My profile"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg></span></button>
-        <button class="workspace-nav" type="button" data-view="discover-projects" aria-label="Discover projects" title="Discover projects" data-tooltip="Discover projects"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h11l5 5v11H4z"/><path d="M14 4v6h6M8 14h8M8 17h5"/></svg></span></button>
-        <button class="workspace-nav" type="button" data-view="connections" aria-label="Connections" title="Connections" data-tooltip="Connections"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8.5" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20a6 6 0 0 1 12 0M15 15a4.8 4.8 0 0 1 6.5 4.5"/></svg></span></button>
-        <button class="workspace-nav" type="button" data-view="settings" aria-label="Settings" title="Settings" data-tooltip="Settings"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3H3.7a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z"/></svg></span></button>
-      </div>
-      <div class="sidebar-bottom">
-        <div class="sidebar-purpose"><strong>Meet. Connect. Build.</strong><span>Ideas move further together.</span></div>
-        <a href="#policies" data-go-view="policies">Privacy</a>
-        <a href="#policies" data-go-view="policies">Terms</a>
-      </div>
-    </aside>
+    
 
     <section class="workspace-content">
       <div class="workspace-alert" id="workspace-alert" role="status" aria-live="polite" hidden></div>
+
+      <section data-workspace-view="chats" class="chat-home-view">
+              <div class="messenger-shell" id="messenger-shell">
+                <aside class="messenger-inbox" aria-label="Chats">
+                  <div class="inbox-heading"><div><span class="eyebrow">YOUR NETWORK</span><h1>Chats</h1></div></div>
+                  <label class="messenger-search"><span aria-hidden="true">⌕</span><input id="member-search" type="search" placeholder="Search chats or connections" autocomplete="off" aria-label="Search chats or connections"></label>
+                  <div id="member-search-results" class="member-search-results"></div>
+                  <div class="chat-filters" id="chat-filters" role="group" aria-label="Filter chats">
+                    <button type="button" class="chat-filter active" data-chat-filter="all" aria-pressed="true">All</button>
+                    <button type="button" class="chat-filter" data-chat-filter="unread" aria-pressed="false">Unread</button>
+                    <button type="button" class="chat-filter" data-chat-filter="groups" aria-pressed="false">Groups</button>
+                  </div>
+                  <div id="conversation-list" class="conversation-list"><div class="message-empty-small">Loading chats…</div></div>
+                </aside>
+                <section class="messenger-chat" aria-label="Message conversation">
+                  <div id="message-status" class="message-status" role="status" aria-live="polite" hidden></div>
+                  <header class="chat-header">
+                    <button type="button" id="mobile-inbox-back" class="mobile-inbox-back" aria-label="Back to chats" title="Back to chats">‹</button>
+                    <div class="chat-person-avatar" id="active-contact-avatar" aria-hidden="true">?</div>
+                    <div class="chat-person-copy"><h2 id="active-contact-name">Choose a conversation</h2><p id="active-contact-meta">Your direct conversations appear here.</p></div>
+                    <div class="chat-header-actions">
+                      <div class="menu-wrap">
+                        <button type="button" id="chat-options-toggle" class="chat-icon-button more-options-button" aria-label="Chat options" aria-haspopup="true" aria-expanded="false" title="More options">⋮</button>
+                        <div class="options-menu" id="chat-options-menu" role="menu" hidden>
+                          <button type="button" role="menuitem" data-chat-action="report">Report latest incoming message</button>
+                          <button type="button" role="menuitem" data-chat-action="block" id="chat-block-action">Block member</button>
+                          <button type="button" role="menuitem" data-chat-action="theme">Change chat appearance</button>
+                          <button type="button" role="menuitem" data-chat-action="copy-last">Copy latest message</button>
+                          <button type="button" role="menuitem" data-chat-action="paste">Paste from clipboard</button>
+                          <button type="button" role="menuitem" data-chat-action="export">Export conversation</button>
+                        </div>
+                      </div>
+                    </div>
+                  </header>
+                  <div id="message-thread" class="message-thread"><div class="message-empty"><span class="empty-chat-icon">↗</span><strong>Your conversations, in one place</strong><span>Select a chat to open the conversation.</span></div></div>
+                  <form id="message-compose" class="message-compose" hidden>
+                    <div class="composer-field"><textarea id="message-input" maxlength="4000" rows="1" placeholder="Message…" required></textarea></div>
+                    <button class="send-message-button" id="message-send" type="submit" aria-label="Send message" title="Send message">➤</button>
+                  </form>
+                </section>
+              </div>
+              <button class="new-chat-fab" type="button" id="new-chat-button"><span aria-hidden="true">＋</span> New chat</button>
+              <div id="member-context-menu" class="member-context-menu" role="menu" hidden></div>
+              <div id="member-profile-modal" class="member-profile-modal" hidden><section class="member-profile-dialog" role="dialog" aria-modal="true" aria-label="Member profile"><button type="button" id="member-profile-close" class="member-profile-close" aria-label="Close profile">×</button><div id="member-profile-content"></div></section></div>
+            </section>
 
       <section data-workspace-view="home">
         <div class="workspace-heading">
@@ -101,11 +142,7 @@
             <a class="workspace-quick-link" href="#policies" data-go-view="policies"><span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg></span><span class="quick-link-copy"><strong>Policies</strong><small>Privacy and terms</small></span><span class="quick-link-arrow" aria-hidden="true">›</span></a>
           </div>
         </div>
-        <div class="profile-completion-link">
-          <span class="profile-completion-icon" aria-hidden="true">✓</span>
-          <div><strong>Profile completion</strong><div class="progress-track"><span id="profile-progress-bar"></span></div><div class="progress-meta"><strong id="profile-progress-text">Profile setup</strong></div><div class="profile-checks" id="profile-checks"></div></div>
-          <a href="#profile" data-go-view="profile">Edit profile</a>
-        </div>
+        
         <article class="workspace-panel recent-panel"><div class="panel-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Recent updates</h2></div></div><div id="recent-notifications" class="empty-state compact-empty">Your workspace activity will appear here.</div></article>
       </section>
 
@@ -424,8 +461,16 @@
     </section>
   </main>
 
+  <nav class="app-bottom-tabs" aria-label="Main navigation">
+    <button class="app-bottom-tab active" type="button" data-view="chats" aria-current="page"><span class="app-tab-icon" aria-hidden="true">▤</span><span>Chats</span><span class="nav-count" id="message-count" hidden>0</span></button>
+    <button class="app-bottom-tab" type="button" data-view="notifications"><span class="app-tab-icon" aria-hidden="true">◉</span><span>Updates</span><span class="nav-count" id="notification-count" hidden>0</span></button>
+    <button class="app-bottom-tab" type="button" data-view="communities"><span class="app-tab-icon" aria-hidden="true">◎</span><span>Communities</span></button>
+    <button class="app-bottom-tab" type="button" data-view="projects"><span class="app-tab-icon" aria-hidden="true">▣</span><span>Projects</span></button>
+  </nav>
+
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-23"></script>
+  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-24" defer></script>
+  <script src="assets/js/messages.js?v=20261226-07" defer></script>
 </body>
 </html>
