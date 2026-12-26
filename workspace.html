@@ -150,9 +150,27 @@
           <div class="form-footer"><span class="field-hint">You become the owner and first member.</span><button class="btn btn-primary" type="submit">Create community</button></div>
           </form>
         </div>
-        <div class="section-subhead" data-community-browse><h2>Discover and manage communities</h2><span class="field-hint">Public communities and your private memberships</span></div>
-        <form id="workspace-community-search" class="search-bar" data-community-browse><input name="q" maxlength="80" placeholder="Search communities, topics or fields"><button class="btn btn-primary" type="submit">Search</button></form>
-        <div id="workspace-community-results" class="member-grid" data-community-browse><div class="empty-state">Loading communities…</div></div>
+        <div id="community-directory" data-community-browse>
+          <div class="community-directory-tabs" role="tablist" aria-label="Community sections">
+            <button type="button" class="community-directory-tab active" data-community-tab="discover" role="tab" aria-selected="true">Discover</button>
+            <button type="button" class="community-directory-tab" data-community-tab="mine" role="tab" aria-selected="false">My communities</button>
+            <button type="button" class="community-directory-tab" data-community-tab="invitations" role="tab" aria-selected="false">Invitations</button>
+          </div>
+          <form id="workspace-community-search" class="community-directory-filters">
+            <label class="community-search-field"><span class="sr-only">Search communities</span><input name="q" maxlength="80" placeholder="Search communities by name or topic"></label>
+            <label><span class="sr-only">Visibility</span><select name="visibility"><option value="">All visibility</option><option value="public">Public</option><option value="private">Private</option></select></label>
+            <label><span class="sr-only">Category</span><input name="category" maxlength="50" placeholder="Category"></label>
+            <button class="btn btn-primary" type="submit">Search</button>
+          </form>
+          <div id="workspace-community-results" class="community-directory-list"><div class="empty-state">Loading communities…</div></div>
+          <div id="community-pagination" class="community-pagination"></div>
+        </div>
+        <div id="community-invitations-panel" hidden>
+          <article class="workspace-panel">
+            <div class="section-subhead"><h2>Community invitations</h2></div>
+            <div id="community-invitation-list"><div class="empty-state">Loading invitations…</div></div>
+          </article>
+        </div>
         <article id="community-room" class="community-room" hidden>
           <header class="community-room-header">
             <div class="community-room-identity">
@@ -212,10 +230,6 @@
           </form>
           <form id="community-invite-form" class="community-tool-panel search-bar" hidden><label>Invite a member<input name="username" maxlength="30" required placeholder="Enter their LINKUP username"></label><button class="btn btn-primary btn-small" type="submit">Send invitation</button><button type="button" class="community-tool-close" data-community-tool-close aria-label="Close panel">×</button></form>
         </article>
-        <article class="workspace-panel">
-          <div class="section-subhead"><h2>Community invitations</h2></div>
-          <div id="community-invitation-list"><div class="empty-state">Loading invitations…</div></div>
-        </article>
       </section>
 
       <section data-workspace-view="connections" hidden>
@@ -253,6 +267,6 @@
 
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-11"></script>
+  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-12"></script>
 </body>
 </html>
