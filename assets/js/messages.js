@@ -270,9 +270,10 @@
   function closeComposerPopovers(){attachmentMenu.hidden=true;emojiPicker.hidden=true;}
   function updateComposerMode(){
     const hasText=Boolean(messageField.value.trim());
-    sendButton.classList.toggle("has-text",hasText);
-    sendButton.setAttribute("aria-label",hasText?"Send message":"Send a thumbs up");
-    sendButton.title=hasText?"Send message":"Send 👍";
+    sendButton.hidden=!hasText;
+    $("#message-microphone").hidden=hasText;
+    sendButton.setAttribute("aria-label","Send message");
+    sendButton.title="Send message";
   }
   function insertComposerText(value){
     const start=messageField.selectionStart??messageField.value.length;
@@ -392,8 +393,8 @@
   composerForm.addEventListener("submit", async event=>{
     event.preventDefault();
     const typedMessage=messageField.value.trim();
-    if(!state.activeId||(!typedMessage&&event.submitter!==sendButton))return;
-    const body=typedMessage||"👍";
+    if(!state.activeId||!typedMessage)return;
+    const body=typedMessage;
     sendButton.disabled=true;
     try{
       const conversationId=state.activeId;
