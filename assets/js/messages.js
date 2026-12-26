@@ -50,7 +50,7 @@
       return `
       <button class="conversation-row ${c.id === state.activeId ? "active" : ""}" type="button" data-open-conversation="${escapeHtml(c.id)}">
         <span class="conversation-avatar">${escapeHtml(initials(name))}</span>
-        <span class="conversation-copy"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(c.last_message || c.headline || "Start a conversation")}</small></span>
+        <span class="conversation-copy"><strong>${escapeHtml(name)}</strong><small class="conversation-preview">${escapeHtml(c.last_message || c.headline || "Start a conversation")}</small></span>
         ${Number(c.unread_count) ? '<span class="unread-pill">'+Number(c.unread_count)+'</span>' : ""}
       </button>`;
     }).join("");
@@ -59,7 +59,7 @@
     const data = await request("/api/messages/conversations");
     state.conversations = data.conversations || [];
     renderConversations();
-    if (!state.activeId && state.conversations.length) await openConversation(state.conversations[0].id);
+    
   }
   function renderMessages(messages, options = {}) {
     const container = $("#message-thread");
