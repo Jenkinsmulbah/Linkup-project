@@ -57,19 +57,50 @@
   }
 
   function switchView(name) {
-    $("[data-workspace-view]").forEach(section => { section.hidden = section.dataset.workspaceView !== name; });
-    $(".workspace-nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
+    const sections = Array.from(document.querySelectorAll("[data-workspace-view]"));
+    const destination = sections.find(section => section.dataset.workspaceView === name);
+    if (!destination) {
+      console.error("LINKUP navigation target does not exist:", name);
+      alertMessage("That LINKUP screen is currently unavailable. Please refresh and try again.", "error");
+      return false;
+    }
+
+    // querySelectorAll returns every matching section/navigation control.
+    sections.forEach(section => { section.hidden = section !== destination; });
+    Array.from(document.querySelectorAll(".workspace-nav[data-view]")).forEach(button => {
+      const active = button.dataset.view === name;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+
     const sidebar = $(".workspace-sidebar");
     if (sidebar) sidebar.classList.remove("more-open");
     const moreToggle = $(".mobile-more-toggle");
     if (moreToggle) moreToggle.setAttribute("aria-expanded", "false");
-    const loaders = { profile: loadProfile, "edit-profile": loadProfile, communities: () => { loadCommunities(); loadCommunityInvitations(); }, discover: loadDiscover, "discover-projects": loadDiscoverProjects, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
-    if (loaders[name]) loaders[name]();
-    // Each screen starts at its heading instead of inheriting the previous
-    // screen's document scroll position.
-    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }
 
+    const loaders = {
+      profile: loadProfile,
+      "edit-profile": loadProfile,
+      communities: () => { loadCommunities(); loadCommunityInvitations(); },
+      discover: loadDiscover,
+      "discover-projects": loadDiscoverProjects,
+      projects: loadProjects,
+      connections: loadConnections,
+      notifications: loadNotifications,
+      settings: loadSettings
+    };
+    if (loaders[name]) {
+      Promise.resolve().then(loaders[name]).catch(error => {
+        console.error("LINKUP screen loader failed:", name, error);
+        alertMessage("This screen could not load. Please try again.", "error");
+      });
+    }
+
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    destination.scrollTop = 0;
+    return true;
+  }
   function profileProgress(p) {
     const checks = [
       ["Display name", Boolean(p.display_name)],
