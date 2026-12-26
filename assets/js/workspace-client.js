@@ -884,7 +884,7 @@
     button.disabled = true;
     try {
       const result = await request("/api/auth/mfa/confirm", { method: "POST", body: { code: form.elements.code.value } });
-      $("#mfa-recovery-codes").textContent = result.recoveryCodes.join("\\n");
+      $("#mfa-recovery-codes").textContent = result.recoveryCodes.join("\n");
       $("#mfa-recovery-panel").hidden = false;
       $("#mfa-setup-panel").hidden = true;
       form.reset();
