@@ -60,6 +60,7 @@ function attachRealtime(server, { pool, allowedOrigins }) {
       const b0 = socket._wsBuffer[0], b1 = socket._wsBuffer[1];
       const opcode = b0 & 0x0f;
       const masked = Boolean(b1 & 0x80);
+      if (!(b0 & 0x80) || (b0 & 0x70) !== 0 || ![0x8,0x9,0xA].includes(opcode)) return socket.destroy();
       let length = b1 & 0x7f, offset = 2;
       if (length === 126) {
         if (socket._wsBuffer.length < 4) return;
@@ -95,7 +96,7 @@ function attachRealtime(server, { pool, allowedOrigins }) {
     const key = req.headers["sec-websocket-key"];
     const version = req.headers["sec-websocket-version"];
     const token = readCookie(req.headers.cookie, SESSION_COOKIE);
-    if (!key || version !== "13" || !token) {
+    if (!key || Buffer.from(key,"base64").length!==16 || version !== "13" || !token) {
       socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;
