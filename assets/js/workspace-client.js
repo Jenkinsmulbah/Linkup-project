@@ -432,7 +432,7 @@
     const value = name => form.elements[name].value.trim();
     const list = name => splitList(value(name), name === "goals" ? 10 : 20);
     const displayName = value("displayName") || "Your name";
-    const initials = displayName.split(/\\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "M";
+    const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "M";
     $("#profile-preview-avatar").textContent = initials;
     $("#profile-preview-name").textContent = displayName;
     $("#profile-preview-headline").textContent = value("headline") || "Add a headline to introduce yourself.";
