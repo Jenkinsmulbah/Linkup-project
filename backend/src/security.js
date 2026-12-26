@@ -28,16 +28,22 @@ function safeEqual(left, right) {
 }
 
 function csrfTokenForNonce(nonce) {
-  return `${nonce}.${signCsrf(nonce)}`;
+  const payload = `${Date.now()}.${nonce}`;
+  return `${payload}.${signCsrf(payload)}`;
 }
 
 function verifyCsrf(submitted) {
   if (typeof submitted !== "string") return false;
   const separator = submitted.lastIndexOf(".");
   if (separator <= 0 || separator === submitted.length - 1) return false;
-  const nonce = submitted.slice(0, separator);
+  const payload = submitted.slice(0, separator);
   const signature = submitted.slice(separator + 1);
-  return safeEqual(signCsrf(nonce), signature);
+  const firstSeparator = payload.indexOf(".");
+  if (firstSeparator <= 0 || firstSeparator === payload.length - 1) return false;
+  const issuedAt = Number(payload.slice(0, firstSeparator));
+  const ageMs = Date.now() - issuedAt;
+  if (!Number.isSafeInteger(issuedAt) || ageMs < -60_000 || ageMs > 2 * 60 * 60 * 1000) return false;
+  return safeEqual(signCsrf(payload), signature);
 }
 
 async function hashPassword(password) {
