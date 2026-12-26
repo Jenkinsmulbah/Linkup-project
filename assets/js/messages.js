@@ -47,10 +47,12 @@
     }
     list.innerHTML = state.conversations.map(c => {
       const name = c.display_name || c.username || "Member";
+      const preview = String(c.last_message || c.headline || "Start a conversation");
+      const previewText = preview.length > 50 ? preview.slice(0, 50) + "…" : preview;
       return `
       <button class="conversation-row ${c.id === state.activeId ? "active" : ""}" type="button" data-open-conversation="${escapeHtml(c.id)}">
         <span class="conversation-avatar">${escapeHtml(initials(name))}</span>
-        <span class="conversation-copy"><strong>${escapeHtml(name)}</strong><small class="conversation-preview">${escapeHtml(c.last_message || c.headline || "Start a conversation")}</small></span>
+        <span class="conversation-copy"><strong>${escapeHtml(name)}</strong><small class="conversation-preview">${escapeHtml(previewText)}</small></span>
         ${Number(c.unread_count) ? '<span class="unread-pill">'+Number(c.unread_count)+'</span>' : ""}
       </button>`;
     }).join("");
