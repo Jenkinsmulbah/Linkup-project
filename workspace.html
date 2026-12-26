@@ -108,6 +108,17 @@
         <article class="workspace-panel recent-panel"><div class="panel-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Recent updates</h2></div></div><div id="recent-notifications" class="empty-state compact-empty">Your workspace activity will appear here.</div></article>
       </section>
 
+      <section data-workspace-view="member-profile" hidden>
+        <div class="workspace-heading"><div><button class="content-back-link" type="button" id="member-profile-back">← Back to community members</button><span class="eyebrow">COMMUNITY MEMBER</span><h1 id="member-profile-name">Member profile</h1><p id="member-profile-headline">Loading profile…</p></div></div>
+        <article class="profile-preview-card workspace-panel" id="member-profile-card">
+          <div class="profile-preview-identity"><div class="profile-preview-avatar" id="member-profile-avatar">M</div><div><h2 id="member-profile-display-name">Member</h2><p id="member-profile-location"></p><small id="member-profile-username"></small></div></div>
+          <div class="profile-preview-section" id="member-profile-about-wrap"><h3>About</h3><p id="member-profile-about"></p></div>
+          <div class="profile-preview-section" id="member-profile-skills-wrap"><h3>Skills</h3><div class="profile-preview-tags" id="member-profile-skills"></div></div>
+          <div class="profile-preview-section" id="member-profile-interests-wrap"><h3>Interests</h3><div class="profile-preview-tags" id="member-profile-interests"></div></div>
+          <div class="profile-preview-section" id="member-profile-goals-wrap"><h3>Goals</h3><div class="profile-preview-tags" id="member-profile-goals"></div></div>
+          <div class="profile-preview-status"><span id="member-profile-collaboration"></span></div>
+        </article>
+      </section>
       <section data-workspace-view="profile" hidden>
         <div class="workspace-heading workspace-action-heading"><div><span class="eyebrow">MEMBER PROFILE</span><h1>My profile</h1><p>Manage the information other members use to understand your skills, interests and goals.</p></div><button class="content-create-launch" type="button" data-go-view="edit-profile" aria-label="Edit profile" title="Edit profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button></div>
         <div class="content-empty-panel profile-edit-prompt"><span class="content-destination-icon" aria-hidden="true">◎</span><h2>Profile settings</h2><p>Use the edit icon to update your display name, headline, biography, skills, interests, goals and visibility preferences.</p><button class="btn btn-primary" type="button" data-go-view="edit-profile">Edit profile</button></div>
