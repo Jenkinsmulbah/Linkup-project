@@ -66,7 +66,7 @@
         <div class="message-author">${mine ? "You" : escapeHtml(m.sender_name)}</div>
         <p>${escapeHtml(body)}</p>
         <time datetime="${escapeHtml(m.created_at)}">${escapeHtml(time)}</time>
-        ${mine && !m.deleted_at ? '<button type="button" class="message-delete" data-delete-message="'+escapeHtml(m.id)+'">Delete</button>' : ""}
+        ${mine && !m.deleted_at ? '<button type="button" class="message-delete" data-delete-message="'+escapeHtml(m.id)+'">Delete</button>' : (!mine && !m.deleted_at ? '<button type="button" class="message-delete" data-report-message="'+escapeHtml(m.id)+'">Report</button>' : "")}
       </article>`;
     }).join("");
     container.scrollTop = container.scrollHeight;
@@ -77,7 +77,8 @@
     state.activeUser = c || null;
     $("#active-contact-name").textContent = c ? c.display_name : "Conversation";
     $("#active-contact-meta").textContent = c ? ("@" + c.username) : "";
-    $("#message-compose").hidden = false;
+    $("#message-compose").hidden = Boolean(c && c.is_blocked);
+    if (c && c.is_blocked) status("Messaging is blocked between these accounts.", "info");
     renderConversations();
     await refreshThread();
   }
@@ -140,22 +141,41 @@
   });
   let searchTimer;
   $("#message-thread").addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-delete-message]");
-    if (!button || !confirm("Delete this message for everyone in the conversation?")) return;
-    try {
-      await request("/api/messages/messages/" + encodeURIComponent(button.dataset.deleteMessage), { method:"DELETE" });
-      await refreshThread();
-    } catch (error) { status(error.message,"error"); }
+    const remove = event.target.closest("[data-delete-message]");
+    const report = event.target.closest("[data-report-message]");
+    if (remove) {
+      if (!confirm("Delete this message for everyone in the conversation?")) return;
+      try {
+        await request("/api/messages/messages/" + encodeURIComponent(remove.dataset.deleteMessage), { method:"DELETE" });
+        await refreshThread();
+      } catch (error) { status(error.message,"error"); }
+      return;
+    }
+    if (report) {
+      const reason = prompt("Report reason: spam, harassment, hate, threats, inappropriate, or other", "other");
+      if (!reason) return;
+      const normalized = reason.trim().toLowerCase();
+      if (!["spam","harassment","hate","threats","inappropriate","other"].includes(normalized)) {
+        status("Enter one of the listed report reasons.", "error");
+        return;
+      }
+      const details = prompt("Additional details (optional):", "") || "";
+      try {
+        await request("/api/messages/messages/" + encodeURIComponent(report.dataset.reportMessage) + "/report", { method:"POST", body:{ reason:normalized, details } });
+        status("Message report submitted for review.", "success");
+      } catch (error) { status(error.message,"error"); }
+    }
   });
   $("#block-contact").addEventListener("click", async () => {
     if (!state.activeUser || !confirm("Block this member? They will no longer be able to message you.")) return;
     try {
       await request("/api/messages/blocks/" + encodeURIComponent(state.activeUser.user_id), { method:"POST" });
-      status("Member blocked. This conversation is now read-only.", "success");
+      status("Member blocked. Messaging between these accounts is disabled.", "success");
       $("#message-compose").hidden = true;
+      if (state.activeUser) state.activeUser.is_blocked = true;
     } catch (error) { status(error.message,"error"); }
   });
-  $("#report-contact").addEventListener("click", () => status("To report a specific message, use its message controls. Message-level reporting is available through the secure API.", "info"));
+  $("#report-contact").addEventListener("click", () => status("Use Report beside a specific incoming message to submit it for review.", "info"));
   async function init() {
     try {
       const auth = await fetch(apiBase + "/api/auth/me", { credentials:"include", headers:{Accept:"application/json"} });
