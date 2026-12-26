@@ -31,7 +31,7 @@ test("message attachment endpoint rejects unsupported file types",async()=>{
       method:"POST",headers:{"content-type":"application/octet-stream","x-file-type":"text/html","x-file-name":"bad.html"},body:Buffer.from("<script>alert(1)</script>")
     });
     assert.equal(response.status,415);
-    assert.deepEqual(await response.json(),{error:"This file type is not supported. Use an image, PDF, text file or DOCX document."});
+    assert.deepEqual(await response.json(),{error:"This file type is not supported. Use an image, PDF, text file, DOCX document or voice recording."});
     assert.equal(app.calls.length,0);
   }finally{await new Promise((resolve,reject)=>app.server.close(error=>error?reject(error):resolve()));}
 });
