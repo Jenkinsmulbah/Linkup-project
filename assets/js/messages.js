@@ -270,9 +270,11 @@
   function closeComposerPopovers(){attachmentMenu.hidden=true;emojiPicker.hidden=true;}
   function updateComposerMode(){
     const hasText=Boolean(messageField.value.trim());
-    sendButton.classList.toggle("has-text",hasText);
-    sendButton.setAttribute("aria-label",hasText?"Send message":"Send a thumbs up");
-    sendButton.title=hasText?"Send message":"Send 👍";
+    const microphone=$("#message-microphone");
+    sendButton.hidden=!hasText;
+    microphone.hidden=hasText;
+    sendButton.setAttribute("aria-label","Send message");
+    sendButton.title="Send message";
   }
   function insertComposerText(value){
     const start=messageField.selectionStart??messageField.value.length;
@@ -301,6 +303,7 @@
     if(choice==="camera")$("#message-camera-file").click();
     if(choice==="gallery")$("#message-gallery-file").click();
   });
+  $("#message-file-attach").addEventListener("click",()=>$("#message-file").click());
   $("#message-camera").addEventListener("click",()=>$("#message-camera-file").click());
   $("#message-gallery").addEventListener("click",()=>$("#message-gallery-file").click());
   uploadFromInput($("#message-file"));uploadFromInput($("#message-camera-file"));uploadFromInput($("#message-gallery-file"));
