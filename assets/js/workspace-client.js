@@ -416,6 +416,21 @@
     loadCommunities(event.currentTarget.elements.q.value);
   });
 
+  function openCommunityCreateScreen() {
+    $("[data-community-browse]").forEach(element => { element.hidden = true; });
+    $("#community-create-screen").hidden = false;
+    $("#community-form").scrollIntoView({behavior:"smooth",block:"start"});
+    $("#community-form").elements.name.focus({preventScroll:true});
+  }
+
+  function closeCommunityCreateScreen() {
+    $("#community-create-screen").hidden = true;
+    $("[data-community-browse]").forEach(element => { element.hidden = false; });
+  }
+
+  $("#community-create-launch").addEventListener("click", openCommunityCreateScreen);
+  $("#community-create-back").addEventListener("click", closeCommunityCreateScreen);
+
   $("#community-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -431,6 +446,7 @@
         rules: form.elements.rules.value
       }});
       form.reset();
+      closeCommunityCreateScreen();
       alertMessage(result.message, "success");
       await loadCommunities();
     } catch (error) { alertMessage(error.message, "error"); }
