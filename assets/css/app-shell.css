@@ -291,3 +291,10 @@ body.chat-open .workspace-content.chat-workspace>.workspace-alert{top:8px}
     z-index:40;
   }
 }
+
+
+/* Inline image attachments in direct-message bubbles. */
+.message-image-attachment{display:block;width:min(100%,360px);max-width:100%;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);text-decoration:none;color:var(--muted)}
+.message-image-attachment img{display:block;width:100%;max-height:420px;object-fit:cover;background:var(--surface-2)}
+.message-image-attachment small{display:block;padding:6px 9px;font-size:.68rem;overflow-wrap:anywhere}
+.message-image-attachment:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
