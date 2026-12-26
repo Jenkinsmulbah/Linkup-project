@@ -259,7 +259,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
     res.set("Content-Type",file.mime_type);
     res.set("Content-Length",String(file.size_bytes));
     const inlineAudio = req.query.inline === "1" && ["audio/webm","audio/mp4","audio/ogg","audio/mpeg"].includes(String(file.mime_type).toLowerCase());
-    res.set("Content-Disposition", (inlineAudio ? "inline" : "attachment") + "; filename=\"" + safeName + "\"");
+    res.set("Content-Disposition", ((inlineImage || inlineAudio) ? "inline" : "attachment") + "; filename=\"" + safeName + "\"");
     res.set("X-Content-Type-Options","nosniff");
     res.set("Cache-Control","private, no-store");
     res.send(file.content);
