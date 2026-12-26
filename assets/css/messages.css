@@ -194,3 +194,8 @@
  .composer-field{padding-left:9px}
  .composer-like-button{width:30px;flex-basis:30px}
 }
+
+.message-voice-note{display:grid;gap:5px;max-width:min(100%,320px)}
+.message-voice-note audio{display:block;width:min(280px,100%);height:38px}
+.message-voice-note small{font-size:.68rem;color:var(--muted);overflow-wrap:anywhere}
+.message-bubble.mine .message-voice-note small{color:#fff}
