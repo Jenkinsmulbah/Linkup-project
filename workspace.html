@@ -152,6 +152,7 @@
               <div class="community-menu-wrap">
                 <button class="community-menu-trigger" id="community-menu-trigger" type="button" aria-label="Community options" aria-expanded="false" aria-controls="community-menu" title="Community options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg></button>
                 <div class="community-menu" id="community-menu" hidden>
+                  <button type="button" data-community-tool="members" id="community-menu-members"><span>♙</span> View members (—)</button>
                   <button type="button" data-community-tool="rules"><span>ⓘ</span> Community rules</button>
                   <button type="button" data-community-tool="channels" id="community-menu-channels" hidden><span>▤</span> Manage channels</button>
                   <button type="button" data-community-tool="invite" id="community-menu-invite" hidden><span>＋</span> Invite members</button>
@@ -175,8 +176,8 @@
               <div id="community-report-list" class="project-list community-report-list" hidden></div>
           <button type="button" id="community-report-load" hidden>Load community reports</button>
             </section>
-            <aside class="community-members-column" aria-label="Community members">
-              <div class="community-section-heading"><div><span class="eyebrow">THE COMMUNITY</span><h3>Members</h3></div><span class="community-member-count" id="community-member-total">—</span></div>
+            <aside class="community-members-column" id="community-members-panel" aria-label="Community members" hidden>
+              <div class="community-section-heading"><div><span class="eyebrow">THE COMMUNITY</span><h3>Members</h3></div><button class="community-tool-close" type="button" id="community-members-close" aria-label="Close members">×</button></div>
               <div id="community-member-list" class="community-member-list"><div class="empty-state">Loading members…</div></div>
             </aside>
           </div>
@@ -239,6 +240,6 @@
 
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-8"></script>
+  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-9"></script>
 </body>
 </html>
