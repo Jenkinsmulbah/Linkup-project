@@ -29,8 +29,9 @@ app.use(cors({
   },
   credentials: true,
   methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "X-CSRF-Token"]
+  allowedHeaders: ["Content-Type", "X-CSRF-Token", "X-File-Name", "X-File-Type"]
 }));
+app.use("/api/messages", express.raw({ type: "application/octet-stream", limit: "5mb" }));
 app.use(express.json({ limit: "16kb", strict: true }));
 app.use(cookieParser());
 
@@ -612,6 +613,7 @@ app.get("/api/admin/audit-logs", requireAuth, requirePermission("audit_logs.read
 
 app.use((error, req, res, _next) => {
   if (error.message === "Origin is not allowed.") return res.status(403).json({ error: "Origin is not allowed." });
+  if (error.type === "entity.too.large") return res.status(413).json({ error: "Files must be 5 MB or smaller." });
   console.error("API request failed:", error.code || error.message);
   if (res.headersSent) return;
   res.status(500).json({ error: "An unexpected server error occurred." });

@@ -507,11 +507,37 @@
     } catch (_) { $("#recent-notifications").textContent = "Recent activity is temporarily unavailable."; }
   }
 
+
+  let projectRealtimeSocket=null,projectRealtimeRetry=1000,projectRealtimeTimer=null;
+  function connectProjectRealtime(){
+    if(!API||document.hidden)return;
+    try{
+      const endpoint=new URL(API);endpoint.protocol=endpoint.protocol==="https:"?"wss:":"ws:";
+      const socket=new WebSocket(endpoint.origin+"/api/realtime");projectRealtimeSocket=socket;
+      socket.addEventListener("open",()=>{projectRealtimeRetry=1000;});
+      socket.addEventListener("message",event=>{
+        let data;try{data=JSON.parse(event.data);}catch{return;}
+        const section=document.querySelector('[data-workspace-view="project-collaboration"]');
+        if(data.type==="project_team_message"&&section&&!section.hidden&&section.dataset.projectId===data.projectId){
+          openProjectSpace(data.projectId,section.dataset.backTo||"projects");
+        }
+      });
+      socket.addEventListener("close",()=>{
+        if(projectRealtimeSocket===socket)projectRealtimeSocket=null;
+        if(!document.hidden){clearTimeout(projectRealtimeTimer);projectRealtimeTimer=setTimeout(connectProjectRealtime,projectRealtimeRetry);projectRealtimeRetry=Math.min(projectRealtimeRetry*2,30000);}
+      });
+      socket.addEventListener("error",()=>socket.close());
+    }catch(_){clearTimeout(projectRealtimeTimer);projectRealtimeTimer=setTimeout(connectProjectRealtime,projectRealtimeRetry);projectRealtimeRetry=Math.min(projectRealtimeRetry*2,30000);}
+  }
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!projectRealtimeSocket)connectProjectRealtime();});
+  window.addEventListener("beforeunload",()=>{clearTimeout(projectRealtimeTimer);if(projectRealtimeSocket)projectRealtimeSocket.close();});
+
   async function initialize() {
     if (!API) { alertMessage("The LINKUP API address is not configured.", "error"); return; }
     try {
       const data = await request("/api/auth/me");
       currentUser = data.user;
+      connectProjectRealtime();
       const overview = await request("/api/workspace/overview");
       renderOverview(overview);
       switchView("discover");

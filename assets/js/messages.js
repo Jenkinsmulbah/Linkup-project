@@ -105,9 +105,12 @@
       const mine = m.sender_user_id === window.LINKUP_CURRENT_USER_ID;
       const body = m.deleted_at ? "This message was deleted." : m.body;
       const time = new Date(m.created_at).toLocaleString([], { dateStyle:"medium", timeStyle:"short" });
+      const attachment = m.attachment_id && !m.deleted_at
+        ? '<a class="message-attachment" href="'+apiBase+'/api/messages/attachments/'+encodeURIComponent(m.attachment_id)+'" target="_blank" rel="noopener noreferrer"><strong>'+escapeHtml(m.attachment_name||"Download attachment")+'</strong><small>'+Math.max(1,Math.round(Number(m.attachment_size||0)/1024))+' KB · Download file</small></a>'
+        : '<p>'+escapeHtml(body)+'</p>';
       return `<article class="message-bubble ${mine ? "mine" : ""}">
         <div class="message-author">${mine ? "You" : escapeHtml(m.sender_name)}</div>
-        <p>${escapeHtml(body)}</p>
+        ${attachment}
         <time datetime="${escapeHtml(m.created_at)}">${escapeHtml(time)}</time>
         ${mine && !m.deleted_at ? '<button type="button" class="message-delete" data-delete-message="'+escapeHtml(m.id)+'">Delete</button>' : (!mine && !m.deleted_at ? '<button type="button" class="message-delete" data-report-message="'+escapeHtml(m.id)+'">Report</button>' : "")}
       </article>`;
@@ -238,6 +241,64 @@
     const next = themes[(themes.indexOf(current) + 1) % themes.length];
     applyChatTheme(next);
     status("Chat appearance changed to " + next + ".", "success");
+  }
+
+
+  async function uploadAttachment(file) {
+    if (!state.activeId) throw new Error("Open a conversation before attaching a file.");
+    if (!csrfToken) {
+      const csrfResponse=await fetch(apiBase+"/api/auth/csrf",{credentials:"include",headers:{Accept:"application/json"}});
+      const csrfData=await csrfResponse.json().catch(()=>({}));
+      if(!csrfResponse.ok||!csrfData.csrfToken) throw new Error(csrfData.error||"Could not initialize secure upload protection.");
+      csrfToken=csrfData.csrfToken;
+    }
+    const response=await fetch(apiBase+"/api/messages/conversations/"+encodeURIComponent(state.activeId)+"/attachments",{
+      method:"POST",credentials:"include",
+      headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrfToken,"X-File-Name":encodeURIComponent(file.name),"X-File-Type":file.type},
+      body:file
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error||"The file could not be uploaded.");
+    return data;
+  }
+
+  $("#message-attach").addEventListener("click",()=>$("#message-file").click());
+  $("#message-file").addEventListener("change",async event=>{
+    const input=event.currentTarget;
+    const file=input.files?.[0];
+    if(!file)return;
+    if(file.size>5*1024*1024){status("Files must be 5 MB or smaller.","error");event.currentTarget.value="";return;}
+    const button=$("#message-attach");button.disabled=true;status("Uploading "+file.name+"…");
+    try{const conversationId=state.activeId;await uploadAttachment(file);status("File shared.","success");if(state.activeId===conversationId)await refreshThread({forceBottom:true});await loadConversationSummaryOnly();}
+    catch(error){status(error.message,"error");}
+    finally{button.disabled=false;input.value="";}
+  });
+
+  let realtimeSocket=null,realtimeRetry=1000,realtimeTimer=null;
+  function connectRealtime() {
+    if(!apiBase||document.hidden)return;
+    try {
+      const endpoint=new URL(apiBase);
+      endpoint.protocol=endpoint.protocol==="https:"?"wss:":"ws:";
+      const socket=new WebSocket(endpoint.origin+"/api/realtime");
+      realtimeSocket=socket;
+      socket.addEventListener("open",()=>{realtimeRetry=1000;});
+      socket.addEventListener("message",event=>{
+        let data;try{data=JSON.parse(event.data);}catch{return;}
+        if(data.type!=="direct_message")return;
+        loadConversationSummaryOnly().catch(()=>{});
+        if(state.activeId&&state.activeId===data.conversationId)refreshThread().catch(()=>{});
+      });
+      socket.addEventListener("close",()=>{
+        if(realtimeSocket===socket)realtimeSocket=null;
+        if(!document.hidden){clearTimeout(realtimeTimer);realtimeTimer=setTimeout(connectRealtime,realtimeRetry);realtimeRetry=Math.min(realtimeRetry*2,30000);}
+      });
+      socket.addEventListener("error",()=>socket.close());
+    } catch (_) {
+      clearTimeout(realtimeTimer);
+      realtimeTimer=setTimeout(connectRealtime,realtimeRetry);
+      realtimeRetry=Math.min(realtimeRetry*2,30000);
+    }
   }
 
   $("#message-compose").addEventListener("submit", async (event) => {
@@ -433,6 +494,7 @@
       const pingPresence = () => request("/presence", {method:"POST", body:{}}).catch(() => {});
       pingPresence();
       state.presencePoll = setInterval(pingPresence, 30000);
+      connectRealtime();
       state.poll = setInterval(() => {
         if (document.hidden) return;
         loadConversationSummaryOnly().catch(() => {});
@@ -441,11 +503,12 @@
     } catch (error) { status(error.message, "error"); }
   }
   document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !realtimeSocket) connectRealtime();
     if (document.hidden || !state.activeId) return;
     loadConversationSummaryOnly().catch(() => {});
     refreshThread().catch(() => {});
   });
-  window.addEventListener("beforeunload", () => { if (state.poll) clearInterval(state.poll); if (state.presencePoll) clearInterval(state.presencePoll); });
+  window.addEventListener("beforeunload", () => { if (state.poll) clearInterval(state.poll); if (state.presencePoll) clearInterval(state.presencePoll); clearTimeout(realtimeTimer); if (realtimeSocket) realtimeSocket.close(); });
   const legacyLogout = $("#logout-link");
   if (legacyLogout) legacyLogout.addEventListener("click", async () => {
     try { await request("/api/auth/logout", { method:"POST", body:{} }); } catch (_) {}
