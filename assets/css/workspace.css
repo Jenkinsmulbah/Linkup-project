@@ -588,3 +588,20 @@ html:has(.workspace-body){scroll-padding-top:72px;scroll-padding-bottom:calc(82p
   .community-member-list{max-height:none;overflow:visible}
   .workspace-content{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 }
+
+
+/* Mobile content clearance: every workspace view must scroll fully above the fixed bottom navigation. */
+@media(max-width:720px){
+  .workspace-content{
+    padding-bottom:calc(112px + env(safe-area-inset-bottom, 0px)) !important;
+    scroll-padding-bottom:calc(112px + env(safe-area-inset-bottom, 0px));
+  }
+  .workspace-content>section:last-child,
+  .workspace-content [data-workspace-view]{
+    scroll-margin-bottom:calc(112px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Community room has its own earlier padding rule; keep its final content clear too. */
+  .workspace-content:has(#community-room:not([hidden])){
+    padding-bottom:calc(112px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
