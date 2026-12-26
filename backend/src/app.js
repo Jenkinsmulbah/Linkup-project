@@ -142,7 +142,7 @@ function requirePermission(permissionKey) {
       [req.auth.user_id, permissionKey]
     );
     if (!result.rowCount) return res.status(403).json({ error: "Insufficient permissions." });
-    const privileged = await pool.query("SELECT EXISTS (SELECT 1 FROM linkup.user_roles ur JOIN linkup.roles r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.role_key IN ('owner', 'admin')) AS is_privileged", [req.auth.user_id]);
+    const privileged = await pool.query("SELECT EXISTS (SELECT 1 FROM linkup.user_roles ur JOIN linkup.roles r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.role_key IN ('owner', 'administrator')) AS is_privileged", [req.auth.user_id]);
     if (privileged.rows[0]?.is_privileged) {
       const mfa = await pool.query("SELECT enabled_at FROM linkup.user_mfa WHERE user_id = $1", [req.auth.user_id]);
       if (!mfa.rowCount || !mfa.rows[0].enabled_at) return res.status(403).json({ error: "Set up authenticator-based MFA before using privileged tools.", code: "MFA_SETUP_REQUIRED" });
@@ -541,7 +541,7 @@ app.post("/api/auth/password/change", requireAuth, asyncRoute(async (req, res) =
 app.get("/api/auth/mfa/status", requireAuth, asyncRoute(async (req, res) => {
   const [mfa, privileged] = await Promise.all([
     pool.query("SELECT enabled_at FROM linkup.user_mfa WHERE user_id = $1", [req.auth.user_id]),
-    pool.query("SELECT EXISTS (SELECT 1 FROM linkup.user_roles ur JOIN linkup.roles r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.role_key IN ('owner', 'admin')) AS is_privileged", [req.auth.user_id])
+    pool.query("SELECT EXISTS (SELECT 1 FROM linkup.user_roles ur JOIN linkup.roles r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.role_key IN ('owner', 'administrator')) AS is_privileged", [req.auth.user_id])
   ]);
   res.set("Cache-Control", "no-store");
   res.json({ enabled: Boolean(mfa.rows[0]?.enabled_at), required: Boolean(privileged.rows[0]?.is_privileged) });
