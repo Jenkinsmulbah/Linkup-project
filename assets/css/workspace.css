@@ -488,3 +488,8 @@
 .community-member-entry-copy small{color:var(--muted,#9aabc1);font-size:.82rem}
 .community-member-role{font-size:.72rem;text-transform:capitalize;color:var(--muted,#9aabc1);white-space:nowrap}
 .community-member-chevron{font-size:1.5rem;color:var(--muted,#9aabc1)}
+
+/* Ensure directory entries remain genuine, accessible click targets. */
+#community-member-list .community-member-entry{position:relative;z-index:1;pointer-events:auto;cursor:pointer;}
+#community-member-list a.community-member-entry:active{transform:scale(.995)}
+.community-member-entry-unavailable{opacity:.72;cursor:default;}
