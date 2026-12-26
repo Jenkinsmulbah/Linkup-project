@@ -3,7 +3,7 @@
   const apiBase = String(window.LINKUP_API_BASE_URL || "").replace(/\/$/, "");
   const $ = (s) => document.querySelector(s);
   const shell = $("#messenger-shell");
-  const state = { conversations: [], activeId: null, activeUser: null, poll: null, busy: false };
+  const state = { conversations: [], activeId: null, activeUser: null, poll: null, threadRequest: 0, searchRequest: 0 };
   let csrfToken = "";
   let searchTimer;
 
@@ -61,10 +61,14 @@
     renderConversations();
     if (!state.activeId && state.conversations.length) await openConversation(state.conversations[0].id);
   }
-  function renderMessages(messages) {
+  function renderMessages(messages, options = {}) {
     const container = $("#message-thread");
+    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+    const wasAtBottom = distanceFromBottom <= 72;
+    const previousScrollTop = container.scrollTop;
     if (!messages.length) {
       container.innerHTML = '<div class="message-empty"><span class="empty-chat-icon">✉</span><strong>Start the conversation</strong><span>Send a message to begin chatting.</span></div>';
+      if (options.forceBottom || wasAtBottom) container.scrollTop = container.scrollHeight;
       return;
     }
     container.innerHTML = messages.map(m => {
@@ -78,9 +82,11 @@
         ${mine && !m.deleted_at ? '<button type="button" class="message-delete" data-delete-message="'+escapeHtml(m.id)+'">Delete</button>' : (!mine && !m.deleted_at ? '<button type="button" class="message-delete" data-report-message="'+escapeHtml(m.id)+'">Report</button>' : "")}
       </article>`;
     }).join("");
-    container.scrollTop = container.scrollHeight;
+    if (options.forceBottom || wasAtBottom) container.scrollTop = container.scrollHeight;
+    else container.scrollTop = previousScrollTop;
   }
   async function openConversation(id) {
+    ++state.threadRequest;
     state.activeId = id;
     const c = state.conversations.find(x => x.id === id);
     state.activeUser = c || null;
@@ -94,17 +100,21 @@
     else status("");
     shell.classList.add("chat-open");
     renderConversations();
-    await refreshThread();
+    await refreshThread({ forceBottom: true });
   }
-  async function refreshThread() {
-    if (!state.activeId || state.busy) return;
-    state.busy = true;
+  async function refreshThread(options = {}) {
+    const conversationId = state.activeId;
+    if (!conversationId) return;
+    const requestId = ++state.threadRequest;
     try {
-      const data = await request("/api/messages/conversations/" + encodeURIComponent(state.activeId) + "/messages");
-      renderMessages(data.messages || []);
+      const data = await request("/api/messages/conversations/" + encodeURIComponent(conversationId) + "/messages");
+      // Ignore late responses after the member switches to another conversation.
+      if (requestId !== state.threadRequest || conversationId !== state.activeId) return;
+      renderMessages(data.messages || [], options);
       await loadConversationSummaryOnly();
-    } catch (error) { status(error.message, "error"); }
-    finally { state.busy = false; }
+    } catch (error) {
+      if (requestId === state.threadRequest && conversationId === state.activeId) status(error.message, "error");
+    }
   }
   async function loadConversationSummaryOnly() {
     const data = await request("/api/messages/conversations");
@@ -120,8 +130,10 @@
   }
   async function searchPeople(q) {
     const box = $("#member-search-results");
+    const requestId = ++state.searchRequest;
     if (!q.trim()) { box.innerHTML = ""; return; }
     const data = await request("/api/messages/people?q=" + encodeURIComponent(q));
+    if (requestId !== state.searchRequest || q !== $("#member-search").value) return;
     box.innerHTML = data.people.length ? data.people.map(p => `
       <button type="button" class="contact-result" data-start-conversation="${escapeHtml(p.user_id)}">
         <strong>${escapeHtml(p.display_name)}</strong><small>@${escapeHtml(p.username)} · ${escapeHtml(p.headline || "Connected member")}</small>
@@ -205,9 +217,10 @@
     const send = $("#message-send");
     send.disabled = true;
     try {
-      await request("/api/messages/conversations/" + encodeURIComponent(state.activeId) + "/messages", { method:"POST", body:{ body } });
+      const conversationId = state.activeId;
+      await request("/api/messages/conversations/" + encodeURIComponent(conversationId) + "/messages", { method:"POST", body:{ body } });
       field.value = "";
-      await refreshThread();
+      if (state.activeId === conversationId) await refreshThread({ forceBottom: true });
     } catch (error) { status(error.message, "error"); }
     finally { send.disabled = false; }
   });
@@ -221,6 +234,7 @@
   });
   $("#member-search").addEventListener("input", () => {
     clearTimeout(searchTimer);
+    ++state.searchRequest;
     searchTimer = setTimeout(() => searchPeople($("#member-search").value).catch(e => status(e.message,"error")), 250);
   });
   $("#message-thread").addEventListener("click", async (event) => {
@@ -294,11 +308,17 @@
       window.LINKUP_CURRENT_USER_ID = user.user?.id || user.id || "";
       await loadConversations();
       state.poll = setInterval(() => {
+        if (document.hidden) return;
         loadConversationSummaryOnly().catch(() => {});
         refreshThread().catch(() => {});
       }, 6000);
     } catch (error) { status(error.message, "error"); }
   }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !state.activeId) return;
+    loadConversationSummaryOnly().catch(() => {});
+    refreshThread().catch(() => {});
+  });
   window.addEventListener("beforeunload", () => { if (state.poll) clearInterval(state.poll); });
   $("#logout-link").addEventListener("click", async () => {
     try { await request("/api/auth/logout", { method:"POST", body:{} }); } catch (_) {}
