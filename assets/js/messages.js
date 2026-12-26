@@ -23,20 +23,38 @@
   async function request(path, options = {}) {
     if (!apiBase) throw new Error("Messaging API is not configured.");
     const method = (options.method || "GET").toUpperCase();
-    const headers = { Accept: "application/json", ...(options.headers || {}) };
+    const requestId = (window.crypto?.randomUUID?.() || ("linkup-" + Date.now() + "-" + Math.random().toString(16).slice(2)));
+    const headers = { Accept: "application/json", "X-Client-Request-ID": requestId, ...(options.headers || {}) };
     if (options.body) headers["Content-Type"] = "application/json";
     if (method !== "GET") {
       if (!csrfToken) {
         const r = await fetch(apiBase + "/api/auth/csrf", { credentials: "include", headers: { Accept: "application/json" } });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok || !d.csrfToken) throw new Error(d.error || "Could not initialize secure request protection.");
+        const raw = await r.text();
+        let d = {}; try { d = raw ? JSON.parse(raw) : {}; } catch (_) {}
+        if (!r.ok || !d.csrfToken) {
+          console.error("[LINKUP messaging] CSRF bootstrap failed", { requestId, status: r.status, statusText: r.statusText, response: raw.slice(0, 1200) });
+          throw new Error(d.error || ("Secure request setup failed (HTTP " + r.status + ")."));
+        }
         csrfToken = d.csrfToken;
       }
       headers["X-CSRF-Token"] = csrfToken;
     }
-    const response = await fetch(apiBase + path, { ...options, method, headers, credentials: "include", body: options.body ? JSON.stringify(options.body) : undefined });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+    let response;
+    try {
+      response = await fetch(apiBase + path, { ...options, method, headers, credentials: "include", body: options.body ? JSON.stringify(options.body) : undefined });
+    } catch (error) {
+      console.error("[LINKUP messaging] Network/CORS request failed", { requestId, method, path: path.split("?")[0], message: error.message, name: error.name });
+      throw new Error("Could not reach the messaging service. Check your connection and try again. Reference: " + requestId);
+    }
+    const raw = await response.text();
+    let data = {};
+    try { data = raw ? JSON.parse(raw) : {}; }
+    catch (_) { console.error("[LINKUP messaging] Non-JSON API response", { requestId, method, path: path.split("?")[0], status: response.status, contentType: response.headers.get("content-type"), response: raw.slice(0, 1600) }); }
+    if (!response.ok) {
+      console.error("[LINKUP messaging] API request rejected", { requestId, method, path: path.split("?")[0], status: response.status, statusText: response.statusText, response: data, raw: raw.slice(0, 1600) });
+      const reference = data.requestId || requestId;
+      throw new Error((data.error || ("Messaging request failed (HTTP " + response.status + ").")) + " Reference: " + reference);
+    }
     return data;
   }
   function formatConversationTime(value) {
@@ -136,6 +154,7 @@
     else status("");
     shell.classList.add("chat-open");
     document.body.classList.add("chat-open");
+    $("#message-thread").innerHTML = '<div class="message-empty" role="status"><span class="empty-chat-icon">…</span><strong>Loading conversation</strong><span>Retrieving messages.</span></div>';
     renderConversations();
     await refreshThread({ forceBottom: true });
   }
@@ -150,7 +169,10 @@
       renderMessages(data.messages || [], options);
       await loadConversationSummaryOnly();
     } catch (error) {
-      if (requestId === state.threadRequest && conversationId === state.activeId) status(error.message, "error");
+      if (requestId === state.threadRequest && conversationId === state.activeId) {
+        status(error.message, "error");
+        $("#message-thread").innerHTML = '<div class="message-empty message-load-error" role="alert"><strong>Could not load this conversation</strong><span>' + escapeHtml(error.message) + '</span><button type="button" class="btn btn-secondary" data-retry-thread>Try again</button></div>';
+      }
     }
   }
   async function loadConversationSummaryOnly() {
@@ -498,6 +520,7 @@
     renderConversations();
   });
   $("#message-thread").addEventListener("click", async (event) => {
+    if (event.target.closest("[data-retry-thread]")) { await refreshThread({ forceBottom: true }); return; }
     const remove = event.target.closest("[data-delete-message]");
     const report = event.target.closest("[data-report-message]");
     if (remove) {

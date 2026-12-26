@@ -1,4 +1,5 @@
 const express = require("express");
+const { randomUUID } = require("crypto");
 const cors = require("cors");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
@@ -29,7 +30,7 @@ app.use(cors({
   },
   credentials: true,
   methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "X-CSRF-Token", "X-File-Name", "X-File-Type"]
+  allowedHeaders: ["Content-Type", "X-CSRF-Token", "X-File-Name", "X-File-Type", "X-Client-Request-ID"]
 }));
 app.use("/api/messages", express.raw({ type: "application/octet-stream", limit: "5mb" }));
 app.use(express.json({ limit: "16kb", strict: true }));
@@ -612,11 +613,21 @@ app.get("/api/admin/audit-logs", requireAuth, requirePermission("audit_logs.read
 }));
 
 app.use((error, req, res, _next) => {
-  if (error.message === "Origin is not allowed.") return res.status(403).json({ error: "Origin is not allowed." });
-  if (error.type === "entity.too.large") return res.status(413).json({ error: "Files must be 5 MB or smaller." });
-  console.error("API request failed:", error.code || error.message);
+  const requestId = req.get("X-Client-Request-ID") || randomUUID();
+  if (error.message === "Origin is not allowed.") return res.status(403).json({ error: "Origin is not allowed.", requestId });
+  if (error.type === "entity.too.large") return res.status(413).json({ error: "Files must be 5 MB or smaller.", requestId });
+  const statusCode = Number(error.status || error.statusCode) >= 400 && Number(error.status || error.statusCode) < 600
+    ? Number(error.status || error.statusCode) : 500;
+  console.error("LINKUP API request failed:", JSON.stringify({
+    requestId, method: req.method, path: req.originalUrl.split("?")[0],
+    status: statusCode, name: error.name, code: error.code || null,
+    message: error.message, stack: error.stack
+  }));
   if (res.headersSent) return;
-  res.status(500).json({ error: "An unexpected server error occurred." });
+  res.status(statusCode).json({
+    error: statusCode >= 500 ? "An unexpected server error occurred." : (error.message || "The request could not be completed."),
+    requestId
+  });
 });
 
 module.exports = { app };
