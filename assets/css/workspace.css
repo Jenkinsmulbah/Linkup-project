@@ -467,3 +467,24 @@
  .community-pagination{align-items:flex-start;flex-direction:column}
  .community-pagination-controls{width:100%;justify-content:space-between}
 }
+
+/* Dedicated community member directory */
+.community-room.members-screen-open .community-room-layout,
+.community-room.members-screen-open > .community-channel-bar,
+.community-room.members-screen-open > .community-rules-banner { display:none !important; }
+.community-members-screen{width:100%;min-height:60vh;padding:clamp(16px,3vw,30px);background:var(--surface,#111d30);border:1px solid var(--border,#26364c);border-radius:18px;margin-top:16px}
+.community-members-screen-header{display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+.community-members-screen-header>div{flex:1;min-width:180px}
+.community-members-screen-header h2{margin:4px 0}
+.community-members-screen-header p{margin:0;color:var(--muted,#9aabc1)}
+.community-members-search{margin-bottom:16px}
+.community-members-search input{width:100%;max-width:520px;min-height:44px;padding:10px 14px;border:1px solid var(--border,#26364c);border-radius:12px;background:var(--background,#0b1424);color:inherit}
+.community-member-directory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+.community-member-entry{display:flex;align-items:center;gap:12px;min-width:0;padding:13px;border:1px solid var(--border,#26364c);border-radius:13px;color:inherit;text-decoration:none;background:rgba(120,150,190,.04);transition:border-color .15s,background .15s}
+.community-member-entry:hover,.community-member-entry:focus-visible{border-color:var(--accent,#6ea8fe);background:rgba(120,150,190,.1);outline:none}
+.community-member-avatar{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:50%;background:#263b59;color:#fff;font-weight:700}
+.community-member-entry-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.community-member-entry-copy strong,.community-member-entry-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.community-member-entry-copy small{color:var(--muted,#9aabc1);font-size:.82rem}
+.community-member-role{font-size:.72rem;text-transform:capitalize;color:var(--muted,#9aabc1);white-space:nowrap}
+.community-member-chevron{font-size:1.5rem;color:var(--muted,#9aabc1)}
