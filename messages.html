@@ -7,7 +7,7 @@
   <title>Messages | LINKUP</title>
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
-  <link rel="stylesheet" href="assets/css/messages.css?v=20261226-04">
+  <link rel="stylesheet" href="assets/css/messages.css?v=20261226-05">
 </head>
 <body class="messages-page">
   <header class="site-header">
@@ -27,7 +27,7 @@
       </div>
       <label class="messenger-search"><span aria-hidden="true">⌕</span><input id="member-search" type="search" placeholder="Search people or conversations" autocomplete="off"></label>
       <div id="member-search-results" class="member-search-results"></div>
-      <div class="inbox-section-heading"><h2>Recent</h2><span>DIRECT MESSAGES</span></div>
+      <div class="inbox-section-heading active-heading"><h2>Active now</h2><span>ONLINE</span></div><div id="active-members-list" class="active-members-list"><p class="active-members-empty">Checking active connections…</p></div><div class="inbox-section-heading"><h2>All connections</h2><span>DIRECT MESSAGES</span></div>
       <div id="conversation-list" class="conversation-list"><div class="message-empty-small">Loading conversations…</div></div>
       <div class="inbox-footer">Your private conversations</div>
     </aside>
@@ -59,7 +59,9 @@
       <p class="message-footnote">Direct messages are available between accepted connections. Keep conversations respectful and relevant.</p>
     </section>
   </main>
+  <div id="member-context-menu" class="member-context-menu" role="menu" hidden></div>
+  <div id="member-profile-modal" class="member-profile-modal" hidden><section class="member-profile-dialog" role="dialog" aria-modal="true" aria-label="Member profile"><button type="button" id="member-profile-close" class="member-profile-close" aria-label="Close profile">×</button><div id="member-profile-content"></div></section></div>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/messages.js?v=20261226-04" defer></script>
+  <script src="assets/js/messages.js?v=20261226-05" defer></script>
 </body>
 </html>
