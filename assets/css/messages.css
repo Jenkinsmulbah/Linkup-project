@@ -110,3 +110,25 @@
   .messenger-chat{padding-bottom:calc(9px + env(safe-area-inset-bottom))}
   .message-thread{scroll-padding-bottom:12px}
 }
+
+.conversation-row{align-items:flex-start}
+.conversation-copy small.conversation-preview{white-space:pre-wrap;overflow:visible;text-overflow:clip;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;line-height:1.42;overflow-wrap:anywhere;max-height:7.1em}
+.message-bubble.mine{background:#174ea6;border-color:#174ea6;color:#fff}
+.message-bubble.mine p,.message-bubble.mine .message-author,.message-bubble.mine time{color:#fff}
+.message-bubble.mine .message-author,.message-bubble.mine time{opacity:.95}
+.online-dot{width:10px;height:10px;flex:0 0 10px;margin:5px 2px 0;border-radius:50%;background:#20b46b;box-shadow:0 0 0 3px color-mix(in srgb,#20b46b 16%,transparent)}
+.active-members-list{display:flex;gap:12px;overflow-x:auto;padding:3px 16px 12px;min-height:76px}
+.active-member{display:grid;justify-items:center;gap:5px;flex:0 0 62px;max-width:72px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:.66rem;cursor:pointer}
+.active-member-avatar{position:relative;width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:var(--blue-soft);color:var(--blue);font-weight:800}
+.active-member-avatar i{position:absolute;right:0;bottom:0;width:12px;height:12px;border:2px solid var(--surface);border-radius:50%;background:#20b46b}
+.active-member>span:last-child{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.active-members-empty{margin:8px 4px;color:var(--muted);font-size:.72rem}
+.member-context-menu{position:fixed;z-index:1000;min-width:190px;padding:6px;border:1px solid var(--line);border-radius:13px;background:var(--surface);box-shadow:0 16px 44px #0004;display:grid;gap:2px}
+.member-context-menu[hidden],.member-profile-modal[hidden]{display:none!important}
+.member-context-menu button{padding:11px 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:.8rem;text-align:left;cursor:pointer}
+.member-context-menu button:hover{background:var(--blue-soft)}
+.member-profile-modal{position:fixed;inset:0;z-index:1100;display:grid;place-items:center;padding:20px;background:#07101dcc}
+.member-profile-dialog{position:relative;width:min(520px,100%);max-height:85vh;overflow:auto;padding:25px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink)}
+.member-profile-close{position:absolute;right:12px;top:10px;width:34px;height:34px;border:0;border-radius:50%;background:var(--surface-2);color:var(--ink);font-size:1.5rem;cursor:pointer}
+#member-profile-content>p{font-size:.86rem;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:760px){.active-members-list{padding-left:13px}.member-profile-dialog{padding:21px 17px}}
