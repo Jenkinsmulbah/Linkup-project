@@ -445,9 +445,9 @@
   });
   $("#workspace-community-search").elements.visibility.addEventListener("change", () => loadCommunities($("#workspace-community-search").elements.q.value, 1));
   $("#workspace-community-search").elements.category.addEventListener("change", () => loadCommunities($("#workspace-community-search").elements.q.value, 1));
-  $("[data-community-tab]").forEach(tab => tab.addEventListener("click", () => {
+  $$("[data-community-tab]").forEach(tab => tab.addEventListener("click", () => {
     const selected = tab.dataset.communityTab;
-    $("[data-community-tab]").forEach(item => {
+    $$("[data-community-tab]").forEach(item => {
       const active = item === tab;
       item.classList.toggle("active", active);
       item.setAttribute("aria-selected", String(active));
