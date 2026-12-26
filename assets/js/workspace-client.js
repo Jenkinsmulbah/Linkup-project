@@ -150,7 +150,17 @@
         container.innerHTML = '<div class="empty-state">No public member profiles match that search yet. Try another skill or interest.</div>';
         return;
       }
-      container.innerHTML = data.people.map(person => {
+      const ownId = String(currentUser?.id || currentUser?.user_id || "");
+      const ownUsername = String(currentUser?.username || "").toLowerCase();
+      const people = data.people.filter(person =>
+        String(person.user_id) !== ownId &&
+        (!ownUsername || String(person.username || "").toLowerCase() !== ownUsername)
+      );
+      if (!people.length) {
+        container.innerHTML = '<div class="empty-state">No other public member profiles match that search yet. Try another skill or interest.</div>';
+        return;
+      }
+      container.innerHTML = people.map(person => {
         const location = [person.city, person.country].filter(Boolean).join(", ");
         const tags = [...(person.skills || []), ...(person.interests || [])].slice(0, 7);
         return '<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials" aria-hidden="true">' + escapeHtml(window.LINKUP_AVATAR.initials(person.display_name,person.username)) + '</div><div><h3>' + escapeHtml(person.display_name) + '</h3><div class="member-meta">@' + escapeHtml(person.username) + (location ? " · " + escapeHtml(location) : "") + '</div></div></div><p>' + escapeHtml(person.headline || "LINKUP member") + '</p><p>' + escapeHtml(person.bio || "This member has not added an introduction yet.") + '</p><div class="tag-row">' + tags.map(t => "<span>" + escapeHtml(t) + "</span>").join("") + '</div><div class="card-actions">' + (person.connection_status === "accepted" ? '<a class="btn btn-secondary btn-small" href="messages.html">Connected · Message</a>' : person.connection_status === "pending" && person.connection_requester_id === currentUser.id ? '<span class="project-status">Request sent</span>' : person.connection_status === "pending" ? '<button class="btn btn-primary btn-small" data-respond="' + escapeHtml(person.connection_id) + '" data-status="accepted">Accept request</button>' : (person.open_to_collaborate ? '<button class="btn btn-primary btn-small" data-connect="' + escapeHtml(person.user_id) + '">Connect</button>' : '<span class="member-meta">Not currently open to collaboration</span>')) + '</div></article>';
@@ -899,8 +909,8 @@
         connect.disabled = true;
         const result = await request("/api/workspace/connections", { method: "POST", body: { userId: connect.dataset.connect } });
         alertMessage(result.message, "success");
-        connect.textContent = "Request sent";
         await loadDiscover($("#discover-form").elements.q.value);
+        await loadConnections();
         await refreshOverview();
       } else if (respond) {
         respond.disabled = true;
