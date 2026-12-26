@@ -3,7 +3,6 @@ const argon2 = require("argon2");
 const config = require("./config");
 
 const SESSION_COOKIE = config.cookieSecure ? "__Host-linkup_session" : "linkup_session";
-const CSRF_COOKIE = config.cookieSecure ? "__Host-linkup_csrf" : "linkup_csrf";
 
 function randomToken(bytes = 32) {
   return crypto.randomBytes(bytes).toString("base64url");
@@ -29,11 +28,16 @@ function safeEqual(left, right) {
 }
 
 function csrfTokenForNonce(nonce) {
-  return signCsrf(nonce);
+  return `${nonce}.${signCsrf(nonce)}`;
 }
 
-function verifyCsrf(nonce, submitted) {
-  return Boolean(nonce && submitted && safeEqual(signCsrf(nonce), submitted));
+function verifyCsrf(submitted) {
+  if (typeof submitted !== "string") return false;
+  const separator = submitted.lastIndexOf(".");
+  if (separator <= 0 || separator === submitted.length - 1) return false;
+  const nonce = submitted.slice(0, separator);
+  const signature = submitted.slice(separator + 1);
+  return safeEqual(signCsrf(nonce), signature);
 }
 
 async function hashPassword(password) {
@@ -72,27 +76,8 @@ function clearSessionCookie(res) {
   });
 }
 
-function setCsrfCookie(res, nonce) {
-  res.cookie(CSRF_COOKIE, nonce, {
-    httpOnly: true,
-    secure: config.cookieSecure,
-    sameSite: "none",
-    path: "/",
-    maxAge: 2 * 60 * 60 * 1000
-  });
-}
-
-function clearCsrfCookie(res) {
-  res.clearCookie(CSRF_COOKIE, {
-    httpOnly: true,
-    secure: config.cookieSecure,
-    sameSite: "none",
-    path: "/"
-  });
-}
-
 module.exports = {
-  SESSION_COOKIE, CSRF_COOKIE, randomToken, hashStoredToken,
+  SESSION_COOKIE, randomToken, hashStoredToken,
   csrfTokenForNonce, verifyCsrf, hashPassword, verifyPassword,
-  setSessionCookie, clearSessionCookie, setCsrfCookie, clearCsrfCookie
+  setSessionCookie, clearSessionCookie
 };
