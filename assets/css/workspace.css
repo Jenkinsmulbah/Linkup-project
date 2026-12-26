@@ -570,3 +570,21 @@
 .profile-preview-tag{padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:.76rem}
 .profile-preview-status{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;padding-top:15px;border-top:1px solid var(--line)}
 .profile-preview-status span{padding:6px 9px;border-radius:8px;background:var(--blue-soft);color:var(--blue);font-size:.72rem;font-weight:700}
+
+
+/* Scrolling consistency: keep document scrolling available on every workspace view. */
+html:has(.workspace-body){scroll-padding-top:72px;scroll-padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+.workspace-sidebar{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.workspace-content{min-height:0;overflow:visible}
+@media(min-width:721px){
+  #community-room.community-room{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+}
+@media(max-width:720px){
+  /* On phones the community room must grow with its content; avoid a clipped,
+     nested fixed-height panel that traps the page scroll. */
+  #community-room.community-room{height:auto;max-height:none;min-height:calc(100dvh - 160px);overflow:visible}
+  .community-room-layout{flex:initial;min-height:0;overflow:visible;overscroll-behavior:auto}
+  .community-discussion-column,.community-members-column{overflow:visible}
+  .community-member-list{max-height:none;overflow:visible}
+  .workspace-content{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
