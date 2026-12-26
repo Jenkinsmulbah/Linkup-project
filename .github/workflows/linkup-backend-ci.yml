@@ -31,6 +31,26 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "assets/js/auth-client.js"
+      - "assets/js/auth-config.js"
+      - "assets/js/workspace-client.js"
+      - "assets/js/messages.js"
+      - "messages.html"
+      - "assets/css/messages.css"
+      - "assets/js/site.js"
+      - "workspace.html"
+      - "projects.html"
+      - "index.html"
+      - "assets/css/workspace.css"
+      - "assets/css/site.css"
+      - "manifest.webmanifest"
+      - "sw.js"
+      - "login.html"
+      - "signup.html"
+      - "verify-email.html"
+      - "forgot-password.html"
+      - "reset-password.html"
+      - "resend-verification.html"
       - ".github/workflows/linkup-backend-ci.yml"
 
 permissions:
