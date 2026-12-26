@@ -311,9 +311,12 @@
     const query=String($("#community-member-search").value||"").trim().toLowerCase();
     const filtered=members.filter(m=>(String(m.display_name||"")+" "+String(m.username||"")).toLowerCase().includes(query));
     target.innerHTML=filtered.length?filtered.map(m=>{
-      const name=m.display_name||m.username||"LINKUP member";
+      const name=m.display_name||m.full_name||m.name||m.username||"LINKUP member";
       const role=String(m.role||"member");
-      return '<a class="community-member-entry" href="profile.html?id='+encodeURIComponent(m.user_id)+'" aria-label="View '+escapeHtml(name)+' profile">'+
+      const memberId=m.user_id||m.userId||m.member_id||m.profile_id||m.id;
+      if(!memberId) return '<article class="community-member-entry community-member-entry-unavailable"><span class="community-member-avatar" aria-hidden="true">'+escapeHtml(window.LINKUP_AVATAR.initials(name,m.username))+'</span><span class="community-member-entry-copy"><strong>'+escapeHtml(name)+'</strong><small>Profile link unavailable</small></span><span class="community-member-role">'+escapeHtml(role)+'</span></article>';
+      const profileUrl="profile.html?id="+encodeURIComponent(memberId);
+      return '<a class="community-member-entry" data-member-profile-link href="'+profileUrl+'" aria-label="View '+escapeHtml(name)+' profile">'+
         '<span class="community-member-avatar" aria-hidden="true">'+escapeHtml(window.LINKUP_AVATAR.initials(name,m.username))+'</span>'+
         '<span class="community-member-entry-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(m.username||"member")+(m.headline?" · "+escapeHtml(m.headline):"")+'</small></span>'+
         '<span class="community-member-role">'+escapeHtml(role)+'</span><span class="community-member-chevron" aria-hidden="true">›</span></a>';
