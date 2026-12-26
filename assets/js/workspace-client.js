@@ -333,8 +333,7 @@
       const role=String(m.role||"member");
       const memberId=m.user_id||m.userId||m.member_id||m.profile_id||m.id;
       if(!memberId) return '<article class="community-member-entry community-member-entry-unavailable"><span class="community-member-avatar" aria-hidden="true">'+escapeHtml(window.LINKUP_AVATAR.initials(name,m.username))+'</span><span class="community-member-entry-copy"><strong>'+escapeHtml(name)+'</strong><small>Profile link unavailable</small></span><span class="community-member-role">'+escapeHtml(role)+'</span></article>';
-      const profileUrl="profile.html?id="+encodeURIComponent(memberId);
-      return '<a class="community-member-entry" data-member-profile-link href="'+profileUrl+'" aria-label="View '+escapeHtml(name)+' profile">'+
+      return '<a class="community-member-entry" data-member-profile-link data-member-id="'+escapeHtml(memberId)+'" href="#member-profile" aria-label="View '+escapeHtml(name)+' profile">'+
         '<span class="community-member-avatar" aria-hidden="true">'+escapeHtml(window.LINKUP_AVATAR.initials(name,m.username))+'</span>'+
         '<span class="community-member-entry-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(m.username||"member")+(m.headline?" · "+escapeHtml(m.headline):"")+'</small></span>'+
         '<span class="community-member-role">'+escapeHtml(role)+'</span><span class="community-member-chevron" aria-hidden="true">›</span></a>';
@@ -411,9 +410,51 @@
 
   // Capture navigation clicks at document level so nested SVG/icon taps and
   // dynamically rendered controls follow the same reliable navigation path.
+  async function openCommunityMemberProfile(userId) {
+    if (!activeCommunity) return alertMessage("Open a community before viewing its members.", "error");
+    switchView("member-profile");
+    $("#member-profile-name").textContent="Loading profile…";
+    $("#member-profile-headline").textContent="";
+    try {
+      const data=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/members/"+encodeURIComponent(userId)+"/profile");
+      const p=data.profile||{};
+      const name=p.display_name||p.username||"LINKUP member";
+      const initials=name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toUpperCase()||"M";
+      $("#member-profile-name").textContent=name;
+      $("#member-profile-display-name").textContent=name;
+      $("#member-profile-avatar").textContent=initials;
+      $("#member-profile-headline").textContent=p.headline||"LINKUP community member";
+      $("#member-profile-location").textContent=[p.city,p.country].filter(Boolean).join(", ");
+      $("#member-profile-username").textContent=p.username?"@"+p.username:"";
+      $("#member-profile-about").textContent=p.bio||"No biography has been added.";
+      $("#member-profile-about-wrap").hidden=!p.bio;
+      for(const field of ["skills","interests","goals"]){
+        const values=Array.isArray(p[field])?p[field]:[];
+        const wrap=$("#member-profile-"+field+"-wrap"),target=$("#member-profile-"+field);
+        target.replaceChildren(...values.map(value=>{const tag=document.createElement("span");tag.className="profile-preview-tag";tag.textContent=value;return tag;}));
+        wrap.hidden=!values.length;
+      }
+      $("#member-profile-collaboration").textContent=p.open_to_collaborate?"Open to collaboration":"Not currently seeking collaborators";
+    }catch(error){
+      $("#member-profile-name").textContent="Profile unavailable";
+      $("#member-profile-headline").textContent=error.message;
+      alertMessage(error.message,"error");
+    }
+  }
+
+  $("#member-profile-back").addEventListener("click",()=>{
+    switchView("communities");
+    $("#community-members-panel").hidden=false;
+    $("#community-room").classList.add("members-screen-open");
+    $("#community-members-panel").scrollIntoView({behavior:"smooth",block:"start"});
+  });
+
   document.addEventListener("click", event => {
     const target = event.target instanceof Element ? event.target : event.target.parentElement;
     if (!target) return;
+
+    const memberProfileLink=target.closest("[data-member-profile-link]");
+    if(memberProfileLink){event.preventDefault();openCommunityMemberProfile(memberProfileLink.dataset.memberId);return;}
 
     const navButton = target.closest(".workspace-nav[data-view]");
     if (navButton) {
