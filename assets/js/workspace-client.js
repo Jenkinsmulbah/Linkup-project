@@ -223,6 +223,7 @@
     $("#community-room").closest("[data-workspace-view]").classList.add("community-room-open");
     $("#community-menu").hidden=true;
     $("#community-menu-trigger").setAttribute("aria-expanded","false");
+    $("#community-members-panel").hidden=true;
     $("#community-room-title").textContent=name||"Community";
     $("#community-room-description").textContent=description||"";
     const rulesNode=$("#community-room-rules");
@@ -255,9 +256,9 @@
         request("/api/workspace/communities/"+encodeURIComponent(id)+"/members")
       ]);
       $("#community-channel-list").innerHTML=channels.channels.map(ch=>'<button class="btn btn-secondary btn-small" type="button" data-community-channel="'+escapeHtml(ch.id)+'" data-channel-name="'+escapeHtml(ch.name)+'">'+escapeHtml(ch.name)+'</button>').join("");
-      $("#community-member-total").textContent=members.members.length;
-      $("#community-room-member-count").textContent=members.members.length+" members";
-      $("#community-member-list").innerHTML=members.members.map(m=>'<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials">'+escapeHtml(window.LINKUP_AVATAR.initials(m.display_name,m.username))+'</div><div><h3>'+escapeHtml(m.display_name)+'</h3><div class="member-meta">@'+escapeHtml(m.username)+' · '+escapeHtml(m.role)+'</div></div></div><p>'+escapeHtml(m.headline||"LINKUP member")+'</p>'+((role==="owner"&&m.role!=="owner")?'<div class="card-actions"><select data-community-role-select="'+escapeHtml(m.user_id)+'"><option value="member" '+(m.role==="member"?"selected":"")+'>Member</option><option value="moderator" '+(m.role==="moderator"?"selected":"")+'>Moderator</option><option value="admin" '+(m.role==="admin"?"selected":"")+'>Administrator</option></select><button class="btn btn-secondary btn-small" type="button" data-community-role-save="'+escapeHtml(m.user_id)+'">Save role</button></div>':"")+((["owner","admin","moderator"].includes(role)&&m.role!=="owner"&&m.user_id!==currentUser.id)?'<div class="card-actions"><button class="btn btn-ghost btn-small" type="button" data-community-member-remove="'+escapeHtml(m.user_id)+'">Remove member</button></div>':"")+'</article>').join("");
+      $("#community-room-member-count").textContent="Community space";
+      $("#community-menu-members").textContent="View members ("+members.members.length+")";
+      $("#community-member-list").innerHTML=members.members.length?members.members.map(m=>'<div class="community-member-name">'+escapeHtml(m.display_name||m.username)+'</div>').join(""):'<div class="empty-state">No members found.</div>';
       if(channels.channels.length){
         const first=channels.channels[0];
         const firstChannelButton=$("#community-channel-list [data-community-channel]");
@@ -461,6 +462,7 @@
     }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
+  $("#community-members-close").addEventListener("click",()=>{$("#community-members-panel").hidden=true;});
   $("#community-room-close").addEventListener("click",()=>{ $("#community-room").hidden=true; $("#community-room").closest("[data-workspace-view]").classList.remove("community-room-open"); $("#community-menu").hidden=true; activeCommunity=null; activeCommunityChannel=null; });
   $("#community-menu-trigger").addEventListener("click",()=>{
     const menu=$("#community-menu"),open=menu.hidden;
@@ -473,6 +475,7 @@
     const tool=action.dataset.communityTool;
     $("#community-menu").hidden=true;
     $("#community-menu-trigger").setAttribute("aria-expanded","false");
+    if(tool==="members"){const panel=$("#community-members-panel");panel.hidden=!panel.hidden;if(!panel.hidden)panel.scrollIntoView({behavior:"smooth",block:"nearest"});return;}
     if(tool==="rules"){const rules=$("#community-room-rules");rules.hidden=!rules.hidden;return;}
     if(tool==="reports"){$("#community-report-load").click();return;}
     const targets={settings:"#community-settings-form",invite:"#community-invite-form",channels:"#community-channel-form"};
