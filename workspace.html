@@ -146,44 +146,62 @@
         <div class="section-subhead"><h2>Discover and manage communities</h2><span class="field-hint">Public communities and your private memberships</span></div>
         <form id="workspace-community-search" class="search-bar"><input name="q" maxlength="80" placeholder="Search communities, topics or fields"><button class="btn btn-primary" type="submit">Search</button></form>
         <div id="workspace-community-results" class="member-grid"><div class="empty-state">Loading communities…</div></div>
-        <article id="community-room" class="workspace-panel" hidden>
-          <div class="workspace-heading"><div><span class="eyebrow">COMMUNITY SPACE</span><h2 id="community-room-title">Community</h2><p id="community-room-description"></p></div><button class="btn btn-secondary btn-small" type="button" id="community-room-close">Close</button></div>
-          <div id="community-room-rules" class="notice" hidden></div>
-          <div class="section-subhead"><h3>Channels</h3><span class="field-hint">Discussions and official announcements</span></div>
-          <div id="community-channel-list" class="card-actions"></div>
-          <form id="community-channel-form" class="search-bar" hidden>
-            <input name="name" maxlength="50" minlength="2" required placeholder="New channel name">
-            <select name="channelType"><option value="discussion">Discussion channel</option><option value="announcements">Announcements channel</option></select>
-            <button class="btn btn-secondary btn-small" type="submit">Add channel</button>
+        <article id="community-room" class="community-room" hidden>
+          <header class="community-room-header">
+            <div class="community-room-identity">
+              <button class="community-back-button" type="button" id="community-room-close" aria-label="Back to communities" title="Back to communities"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6M9 12h12"/></svg></button>
+              <div class="community-room-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M2.8 19a6.2 6.2 0 0 1 12.4 0M16 5.2a3.1 3.1 0 0 1 0 5.9M17 13a5.1 5.1 0 0 1 4.2 5"/></svg></div>
+              <div class="community-room-title-wrap"><h2 id="community-room-title">Community</h2><p id="community-room-description"></p></div>
+            </div>
+            <div class="community-room-actions">
+              <span class="community-member-count" id="community-room-member-count">Community space</span>
+              <div class="community-menu-wrap">
+                <button class="community-menu-trigger" id="community-menu-trigger" type="button" aria-label="Community options" aria-expanded="false" aria-controls="community-menu" title="Community options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg></button>
+                <div class="community-menu" id="community-menu" hidden>
+                  <button type="button" data-community-tool="rules"><span>ⓘ</span> Community rules</button>
+                  <button type="button" data-community-tool="channels" id="community-menu-channels" hidden><span>▤</span> Manage channels</button>
+                  <button type="button" data-community-tool="invite" id="community-menu-invite" hidden><span>＋</span> Invite members</button>
+                  <button type="button" data-community-tool="settings" id="community-menu-settings" hidden><span>⚙</span> Edit community</button>
+                  <button type="button" data-community-tool="reports" id="community-menu-reports" hidden><span>⚑</span> Review reports</button>
+                </div>
+              </div>
+            </div>
+          </header>
+          <div id="community-room-rules" class="community-rules-banner" hidden></div>
+          <div class="community-channel-bar"><div class="community-channel-heading"><span>CHANNELS</span><span class="field-hint">Choose a space</span></div><div id="community-channel-list" class="community-channel-list"><div class="empty-state">Loading channels…</div></div></div>
+          <div class="community-room-layout">
+            <section class="community-discussion-column" aria-label="Community discussions">
+              <div class="community-section-heading"><div><span class="eyebrow">COMMUNITY FEED</span><h3>Discussions</h3></div></div>
+              <form id="community-post-form" class="community-composer workspace-form">
+                <label class="community-composer-title">Start a discussion<input name="title" maxlength="160" minlength="3" required placeholder="Give your discussion a title"></label>
+                <label><textarea name="body" maxlength="10000" rows="3" required placeholder="Share an idea, question, update or useful resource…"></textarea></label>
+                <div class="community-composer-footer"><span id="community-post-channel-label" class="field-hint">Choose a channel first.</span><button class="btn btn-primary btn-small" type="submit">Publish</button></div>
+              </form>
+              <div id="community-post-feed" class="community-post-feed"><div class="empty-state">Choose a channel to view discussions.</div></div>
+              <div id="community-report-list" class="project-list community-report-list" hidden></div>
+            </section>
+            <aside class="community-members-column" aria-label="Community members">
+              <div class="community-section-heading"><div><span class="eyebrow">THE COMMUNITY</span><h3>Members</h3></div><span class="community-member-count" id="community-member-total">—</span></div>
+              <div id="community-member-list" class="community-member-list"><div class="empty-state">Loading members…</div></div>
+            </aside>
+          </div>
+          <form id="community-channel-form" class="community-tool-panel workspace-form" hidden>
+            <div class="community-tool-panel-heading"><h3>Create a channel</h3><button type="button" class="community-tool-close" data-community-tool-close aria-label="Close panel">×</button></div>
+            <div class="form-grid"><label>Channel name<input name="name" maxlength="50" minlength="2" required placeholder="e.g. General discussion"></label><label>Channel type<select name="channelType"><option value="discussion">Discussion channel</option><option value="announcements">Announcements channel</option></select></label></div>
+            <div class="form-footer"><span class="field-hint">Channels organize conversations by topic.</span><button class="btn btn-primary btn-small" type="submit">Add channel</button></div>
           </form>
-          <div class="section-subhead"><h3>Start a discussion</h3></div>
-          <form id="community-post-form" class="workspace-form">
-            <label>Title<input name="title" maxlength="160" minlength="3" required placeholder="What would you like to discuss?"></label>
-            <label>Message<textarea name="body" maxlength="10000" rows="4" required placeholder="Share context, questions or useful information."></textarea></label>
-            <div class="form-footer"><span id="community-post-channel-label" class="field-hint">Choose a channel first.</span><button class="btn btn-primary" type="submit">Publish post</button></div>
-          </form>
-          <div class="section-subhead"><h3>Community discussions</h3></div>
-          <div id="community-post-feed" class="project-list"><div class="empty-state">Choose a channel to view discussions.</div></div>
-          <div class="section-subhead"><h3>Member directory</h3></div>
-          <div id="community-member-list" class="member-grid"></div>
-          <div class="section-subhead"><h3>Community moderation</h3><button class="btn btn-secondary btn-small" type="button" id="community-report-load" hidden>Review reports</button></div>
-          <div id="community-report-list" class="project-list" hidden></div>
-          <form id="community-settings-form" class="workspace-form" hidden>
-            <h3>Community settings</h3>
+          <form id="community-settings-form" class="community-tool-panel workspace-form" hidden>
+            <div class="community-tool-panel-heading"><h3>Edit community</h3><button type="button" class="community-tool-close" data-community-tool-close aria-label="Close panel">×</button></div>
             <div class="form-grid">
-              <label>Name<input name="name" maxlength="80" minlength="2" required></label>
-              <label>Category<input name="category" maxlength="50" minlength="2" required></label>
+              <label>Name<input name="name" maxlength="80" minlength="2" required></label><label>Category<input name="category" maxlength="50" minlength="2" required></label>
               <label class="full-field">Description<textarea name="description" maxlength="600" rows="2"></textarea></label>
               <label>Privacy<select name="visibility"><option value="public">Public</option><option value="private">Private</option></select></label>
               <label>Private visibility<select name="privateVisibility"><option value="hidden">Hidden — invitation only</option><option value="discoverable">Discoverable — request access</option></select></label>
               <label class="full-field">Rules<textarea name="rules" maxlength="4000" rows="3"></textarea></label>
             </div>
-            <div class="form-footer"><span class="field-hint">Only owners and administrators can save settings.</span><button class="btn btn-secondary" type="submit">Save settings</button></div>
+            <div class="form-footer"><span class="field-hint">Only owners and administrators can save settings.</span><button class="btn btn-primary btn-small" type="submit">Save changes</button></div>
           </form>
-          <form id="community-invite-form" class="search-bar">
-            <input name="username" maxlength="30" required placeholder="LINKUP username to invite">
-            <button class="btn btn-secondary" type="submit">Invite member</button>
-          </form>
+          <form id="community-invite-form" class="community-tool-panel search-bar" hidden><label>Invite a member<input name="username" maxlength="30" required placeholder="Enter their LINKUP username"></label><button class="btn btn-primary btn-small" type="submit">Send invitation</button><button type="button" class="community-tool-close" data-community-tool-close aria-label="Close panel">×</button></form>
         </article>
         <article class="workspace-panel">
           <div class="section-subhead"><h2>Community invitations</h2></div>
