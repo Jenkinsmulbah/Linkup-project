@@ -8,7 +8,7 @@
   <title>Member Workspace | LINKUP</title>
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
-  <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-13">
+  <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-15">
 </head>
 <body class="workspace-body">
   <a class="skip-link" href="#workspace-main">Skip to workspace</a>
@@ -57,20 +57,40 @@
         <div class="workspace-heading">
           <div><span class="eyebrow">YOUR WORKSPACE</span><h1 id="welcome-heading">Welcome to LINKUP</h1><p>Find people who share your direction. Build something together.</p></div>
         </div>
-        <div class="workspace-stats">
-          <article class="workspace-stat"><span>My projects</span><strong id="stat-projects">—</strong><small>Ideas you are developing</small></article>
-          <article class="workspace-stat"><span>Connections</span><strong id="stat-connections">—</strong><small>People in your network</small></article>
-          <article class="workspace-stat"><span>Requests</span><strong id="stat-requests">—</strong><small>Waiting for your response</small></article>
-          <article class="workspace-stat"><span>Unread</span><strong id="stat-unread">—</strong><small>Workspace notifications</small></article>
+        <div class="workspace-quick-access" aria-label="Workspace content">
+          <a class="workspace-quick-link" href="#projects" data-go-view="projects">
+            <span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5z"/></svg></span>
+            <span class="quick-link-copy"><strong>My projects</strong><small><span id="stat-projects">—</span> projects</small></span><span class="quick-link-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="workspace-quick-link" href="#discover-projects" data-go-view="discover-projects">
+            <span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h11l5 5v11H4z"/><path d="M14 4v6h6M8 14h8M8 17h5"/></svg></span>
+            <span class="quick-link-copy"><strong>Discover projects</strong><small>Find work to join</small></span><span class="quick-link-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="workspace-quick-link" href="#discover" data-go-view="discover">
+            <span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></span>
+            <span class="quick-link-copy"><strong>Members</strong><small>Find collaborators</small></span><span class="quick-link-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="workspace-quick-link" href="#communities" data-go-view="communities">
+            <span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M2.8 19a6.2 6.2 0 0 1 12.4 0M16 5.2a3.1 3.1 0 0 1 0 5.9M17 13a5.1 5.1 0 0 1 4.2 5"/></svg></span>
+            <span class="quick-link-copy"><strong>Communities</strong><small>Shared spaces</small></span><span class="quick-link-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="workspace-quick-link" href="#profile" data-go-view="profile">
+            <span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg></span>
+            <span class="quick-link-copy"><strong>My profile</strong><small>Manage your presence</small></span><span class="quick-link-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="workspace-quick-link" href="#connections" data-go-view="connections">
+            <span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8.5" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20a6 6 0 0 1 12 0M15 15a4.8 4.8 0 0 1 6.5 4.5"/></svg></span>
+            <span class="quick-link-copy"><strong>Connections</strong><small><span id="stat-connections">—</span> connected · <span id="stat-requests">—</span> pending</small></span><span class="quick-link-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="workspace-quick-link" href="#notifications" data-go-view="notifications">
+            <span class="quick-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span>
+            <span class="quick-link-copy"><strong>Activity</strong><small><span id="stat-unread">—</span> unread updates</small></span><span class="quick-link-arrow" aria-hidden="true">›</span>
+          </a>
         </div>
-        <div class="workspace-grid">
-          <article class="workspace-panel profile-progress">
-            <div class="panel-heading"><div><span class="eyebrow">YOUR PRESENCE</span><h2>Build your profile</h2></div><span class="panel-icon">◉</span></div>
-            <p>A clear profile helps people understand what you know, what interests you and what you want to build.</p>
-            <div class="progress-track"><span id="profile-progress-bar"></span></div>
-            <div class="progress-meta"><strong id="profile-progress-text">Profile setup</strong></div>
-            <div class="profile-checks" id="profile-checks"></div>
-          </article>
+        <div class="profile-completion-link">
+          <span class="profile-completion-icon" aria-hidden="true">✓</span>
+          <div><strong>Profile completion</strong><div class="progress-track"><span id="profile-progress-bar"></span></div><div class="progress-meta"><strong id="profile-progress-text">Profile setup</strong></div><div class="profile-checks" id="profile-checks"></div></div>
+          <a href="#profile" data-go-view="profile">Edit profile</a>
         </div>
         <article class="workspace-panel recent-panel"><div class="panel-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Recent updates</h2></div></div><div id="recent-notifications" class="empty-state compact-empty">Your workspace activity will appear here.</div></article>
       </section>
