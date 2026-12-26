@@ -104,13 +104,13 @@ This is the first API implementation, not a completed production security certif
 
 ## Database privilege boundary
 
-The Railway runtime must use `linkup_api`, never the Neon project owner. Apply `ops/harden-api-role.sql` after all schema migrations. It revokes broad table/sequence grants and restores only the table-specific privileges used by the API. Public registration calls `linkup.assign_member_role`, a fixed-purpose function that can assign only the ordinary `member` role; direct writes to role and ownership tables remain unavailable to the runtime role.
+The Railway runtime must use `linkup_api`, never the Neon project owner. Apply `ops/mfa-schema.sql` and the additive pre-deployment role/function migration first; deploy the updated API; then apply `ops/harden-api-role.sql` to revoke broad table/sequence grants and restore only the table-specific privileges used by the API. Public registration calls `linkup.assign_member_role`, a fixed-purpose function that can assign only the ordinary `member` role; direct writes to role and ownership tables remain unavailable to the runtime role. Do not run the final hardening migration before the new API version is deployed, or registration on the old version will fail.
 
 Row-Level Security is not enabled as a cosmetic control. This API currently uses a trusted server-side database role and performs authorization in backend routes. Meaningful per-user RLS requires request-scoped database transactions and identity context on every query; enabling policies without that architectural change could either break production or create policies that do not isolate users. Implement RLS as a separate tested migration after that refactor.
 
 ## Remaining launch security requirements
 
-- Enforce MFA for owner and administrator accounts before exposing privileged administration workflows.
+- Authenticator-app MFA (TOTP) is available under Account settings. Enrolled accounts must provide a time-based code at login; unused recovery codes are accepted once. Owner/administrator access to permission-gated platform tools is blocked until MFA is enabled. Configure `MFA_ENCRYPTION_KEY` as a unique 32-byte key encoded as 64 hexadecimal characters in Railway before deploying MFA support. Back it up securely: losing it makes stored authenticator secrets undecryptable.
 - Age eligibility currently uses a validated date-of-birth plus explicit self-attestation; it is not identity-verified age assurance. If stronger assurance is required, select a compliant verification provider and minimize retained identity data.
 - Restrict Neon network access only after confirming stable Railway egress addresses or a supported private-network path. Enabling `block_public_connections` without a verified private route will disconnect the production API.
 - Review every production secret in Railway and rotate credentials if historical exposure is ever confirmed.
