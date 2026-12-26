@@ -283,14 +283,14 @@
   }
   function uploadFromInput(input){
     input.addEventListener("change",async event=>{
-      const file=event.currentTarget.files?.[0];if(!file)return;
-      if(file.size>5*1024*1024){status("Files must be 5 MB or smaller.","error");event.currentTarget.value="";return;}
+      const input=event.currentTarget;const file=input.files?.[0];if(!file)return;
+      if(file.size>5*1024*1024){status("Files must be 5 MB or smaller.","error");input.value="";return;}
       const conversationId=state.activeId;
       const controls=[...composerForm.querySelectorAll("button")];controls.forEach(b=>b.disabled=true);
       status("Uploading "+file.name+"…");
       try{await uploadAttachment(file);status("File shared.","success");if(state.activeId===conversationId)await refreshThread({forceBottom:true});await loadConversationSummaryOnly();}
       catch(error){status(error.message,"error");}
-      finally{controls.forEach(b=>b.disabled=false);event.currentTarget.value="";}
+      finally{controls.forEach(b=>b.disabled=false);input.value="";}
     });
   }
   $("#message-attach").addEventListener("click",()=>{closeComposerPopovers();attachmentMenu.hidden=false;});
@@ -342,6 +342,7 @@
         const blob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});
         const mime=blob.type.split(";")[0];
         const ext=mime==="audio/mp4"?"m4a":mime==="audio/ogg"?"ogg":mime==="audio/mpeg"?"mp3":"webm";
+        if(blob.size>5*1024*1024){status("Voice recordings must be 5 MB or smaller. Record a shorter message.","error");return;}
         const file=new File([blob],"Voice message."+ext,{type:mime});
         const conversationId=state.activeId;mic.disabled=true;
         try{await uploadAttachment(file);status("Voice message sent.","success");if(state.activeId===conversationId)await refreshThread({forceBottom:true});await loadConversationSummaryOnly();}
@@ -390,9 +391,9 @@
 
   composerForm.addEventListener("submit", async event=>{
     event.preventDefault();
-    const body=messageField.value.trim()||"👍";
-    if(!state.activeId)return;
-    if(!body.trim())return;
+    const typedMessage=messageField.value.trim();
+    if(!state.activeId||(!typedMessage&&event.submitter!==sendButton))return;
+    const body=typedMessage||"👍";
     sendButton.disabled=true;
     try{
       const conversationId=state.activeId;
