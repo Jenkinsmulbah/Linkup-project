@@ -57,10 +57,17 @@
   }
 
   function switchView(name) {
-    $$("[data-workspace-view]").forEach(section => { section.hidden = section.dataset.workspaceView !== name; });
-    $$(".workspace-nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
+    $("[data-workspace-view]").forEach(section => { section.hidden = section.dataset.workspaceView !== name; });
+    $(".workspace-nav").forEach(button => button.classList.toggle("active", button.dataset.view === name));
+    const sidebar = $(".workspace-sidebar");
+    if (sidebar) sidebar.classList.remove("more-open");
+    const moreToggle = $(".mobile-more-toggle");
+    if (moreToggle) moreToggle.setAttribute("aria-expanded", "false");
     const loaders = { profile: loadProfile, "edit-profile": loadProfile, communities: () => { loadCommunities(); loadCommunityInvitations(); }, discover: loadDiscover, "discover-projects": loadDiscoverProjects, projects: loadProjects, connections: loadConnections, notifications: loadNotifications, settings: loadSettings };
     if (loaders[name]) loaders[name]();
+    // Each screen starts at its heading instead of inheriting the previous
+    // screen's document scroll position.
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   }
 
   function profileProgress(p) {
