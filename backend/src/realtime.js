@@ -100,10 +100,10 @@ function attachRealtime(server, { pool, allowedOrigins }) {
       socket.destroy();
       return;
     }
-    let userId;
+    let userId,sessionId;
     try {
       const session = await pool.query(
-        "SELECT s.user_id FROM linkup.sessions s JOIN linkup.users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.status='active' LIMIT 1",
+        "SELECT s.id AS session_id,s.user_id FROM linkup.sessions s JOIN linkup.users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.status='active' LIMIT 1",
         [hashStoredToken(token)]
       );
       if (!session.rowCount) {
@@ -112,11 +112,14 @@ function attachRealtime(server, { pool, allowedOrigins }) {
         return;
       }
       userId = session.rows[0].user_id;
+      sessionId = session.rows[0].session_id;
     } catch {
       socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;
     }
+    const existing=clients.get(userId);
+    if(existing&&existing.size>=5){socket.write("HTTP/1.1 429 Too Many Requests\\r\\nConnection: close\\r\\n\\r\\n");socket.destroy();return;}
     const accept = crypto.createHash("sha1").update(key + GUID).digest("base64");
     socket.write(
       "HTTP/1.1 101 Switching Protocols\r\n" +
@@ -126,6 +129,8 @@ function attachRealtime(server, { pool, allowedOrigins }) {
     socket.setNoDelay(true);
     socket.readyState = "open";
     socket._lastPong = Date.now();
+    socket._lastAuthCheck = Date.now();
+    socket._sessionId = sessionId;
     if (!clients.has(userId)) clients.set(userId, new Set());
     clients.get(userId).add(socket);
     socket.on("data", chunk => consume(socket, chunk));
@@ -154,6 +159,12 @@ function attachRealtime(server, { pool, allowedOrigins }) {
             socket.destroy();
             remove(userId, socket);
           } else {
+            if(now-socket._lastAuthCheck>60000){
+              socket._lastAuthCheck=now;
+              pool.query("SELECT 1 FROM linkup.sessions WHERE id=$1 AND revoked_at IS NULL AND expires_at>now()",[socket._sessionId])
+                .then(result=>{if(!result.rowCount){socket.destroy();remove(userId,socket);}})
+                .catch(()=>{socket.destroy();remove(userId,socket);});
+            }
             try { socket.write(frame(0x9)); } catch { socket.destroy(); }
           }
         }
