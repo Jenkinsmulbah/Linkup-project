@@ -191,7 +191,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     if(!project) return res.status(404).json({error:"Project not found."});
     if(!project.can_access) return res.status(403).json({error:"Only project team members can view the team."});
     const result=await pool.query(
-      "SELECT u.id AS user_id,COALESCE(mp.display_name,u.username) AS display_name,u.username,COALESCE(mp.headline,'') AS headline,'owner' AS role,'active' AS membership_status,p.created_at FROM linkup.projects p JOIN linkup.users u ON u.id=p.owner_user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE p.id=$1 UNION ALL SELECT u.id,COALESCE(mp.display_name,u.username),u.username,COALESCE(mp.headline,''),tm.role,tm.membership_status,tm.created_at FROM linkup.project_team_members tm JOIN linkup.users u ON u.id=tm.user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE tm.project_id=$1 ORDER BY role,display_name",
+      "SELECT u.id AS user_id,COALESCE(mp.display_name,u.username) AS display_name,u.username,COALESCE(mp.headline,'') AS headline,'owner' AS role,'active' AS membership_status,p.created_at FROM linkup.projects p JOIN linkup.users u ON u.id=p.owner_user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE p.id=$1 UNION ALL SELECT u.id,COALESCE(mp.display_name,u.username),u.username,COALESCE(mp.headline,''),tm.role,tm.membership_status,tm.created_at FROM linkup.project_team_members tm JOIN linkup.users u ON u.id=tm.user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE tm.project_id=$1 AND tm.membership_status='active' ORDER BY role,display_name",
       [id.data]
     );
     const pending=project.owner_user_id===req.auth.user_id ? await pool.query(
