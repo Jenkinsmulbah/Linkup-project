@@ -8,7 +8,7 @@
   <title>Member Workspace | LINKUP</title>
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
-  <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-17">
+  <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-18">
 </head>
 <body class="workspace-body">
   <a class="skip-link" href="#workspace-main">Skip to workspace</a>
@@ -126,8 +126,19 @@
             <label class="full-field">Goals <span class="field-hint">Separate items with commas (maximum 10).</span><input name="goals" placeholder="Build a useful product, find a research partner"></label>
           </div>
           <div class="form-options"><label class="check-option"><input type="checkbox" name="discoverable" checked> Allow other members to discover my profile</label><label class="check-option"><input type="checkbox" name="openToCollaborate" checked> Open to collaboration</label></div>
-          <div class="form-footer"><span class="field-hint">Your exact location is not collected or displayed by this profile.</span><div class="card-actions"><button class="btn btn-secondary" type="button" id="profile-preview-button">Preview public profile</button><button class="btn btn-primary" type="submit">Save profile</button></div></div>
+          <div class="form-footer"><span class="field-hint">Your exact location is not collected or displayed by this profile.</span><div class="card-actions"><button class="btn btn-secondary" type="button" id="profile-preview-button" aria-expanded="false" aria-controls="profile-inline-preview">Preview profile</button><button class="btn btn-primary" type="submit">Save profile</button></div></div>
         </form>
+        <section id="profile-inline-preview" class="profile-inline-preview workspace-panel" hidden aria-live="polite">
+          <div class="profile-preview-heading"><div><span class="eyebrow">LIVE PREVIEW</span><h2>How your profile will appear</h2><p>This preview updates from the form, including changes you have not saved yet.</p></div><span class="profile-preview-badge">Preview</span></div>
+          <article class="profile-preview-card">
+            <div class="profile-preview-identity"><div class="profile-preview-avatar" id="profile-preview-avatar">M</div><div><h3 id="profile-preview-name">Your name</h3><p id="profile-preview-headline">Your headline</p><small id="profile-preview-location"></small></div></div>
+            <div class="profile-preview-section" id="profile-preview-about-wrap"><h4>About</h4><p id="profile-preview-about"></p></div>
+            <div class="profile-preview-section" id="profile-preview-skills-wrap"><h4>Skills</h4><div class="profile-preview-tags" id="profile-preview-skills"></div></div>
+            <div class="profile-preview-section" id="profile-preview-interests-wrap"><h4>Interests</h4><div class="profile-preview-tags" id="profile-preview-interests"></div></div>
+            <div class="profile-preview-section" id="profile-preview-goals-wrap"><h4>Goals</h4><div class="profile-preview-tags" id="profile-preview-goals"></div></div>
+            <div class="profile-preview-status"><span id="profile-preview-discoverable"></span><span id="profile-preview-collaboration"></span></div>
+          </article>
+        </section>
       </section>
 
       <section data-workspace-view="discover" hidden>
@@ -342,6 +353,6 @@
 
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-17"></script>
+  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-18"></script>
 </body>
 </html>
