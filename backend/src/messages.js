@@ -148,17 +148,29 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
     const otherId = conversation.participant_one_id === req.auth.user_id
       ? conversation.participant_two_id : conversation.participant_one_id;
     if (await isBlocked(req.auth.user_id, otherId)) return res.status(403).json({ error: "Messaging is unavailable between these accounts." });
-    const result = await pool.query(
-      "INSERT INTO linkup.messages(conversation_id,sender_user_id,body) VALUES($1,$2,$3) RETURNING id,sender_user_id,body,created_at",
-      [id.data, req.auth.user_id, parsed.data.body]
-    );
-    await pool.query(
-      "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'direct_message','New message',$3,$4)",
-      [otherId, req.auth.user_id, parsed.data.body.slice(0, 180), id.data]
-    );
-    await pool.query("UPDATE linkup.message_conversations SET updated_at=now() WHERE id=$1", [id.data]);
-    await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: otherId, eventType: "workspace.direct_message_sent", req, metadata: { conversation_id: id.data, message_id: result.rows[0].id } });
-    res.status(201).json({ message: result.rows[0] });
+    const client = await pool.connect();
+    let sent;
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        "INSERT INTO linkup.messages(conversation_id,sender_user_id,body) VALUES($1,$2,$3) RETURNING id,sender_user_id,body,created_at",
+        [id.data, req.auth.user_id, parsed.data.body]
+      );
+      await client.query(
+        "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'direct_message','New message',$3,$4)",
+        [otherId, req.auth.user_id, parsed.data.body.slice(0, 180), id.data]
+      );
+      await client.query("UPDATE linkup.message_conversations SET updated_at=now() WHERE id=$1", [id.data]);
+      await audit(client, { actorUserId: req.auth.user_id, subjectUserId: otherId, eventType: "workspace.direct_message_sent", req, metadata: { conversation_id: id.data, message_id: result.rows[0].id } });
+      await client.query("COMMIT");
+      sent = result.rows[0];
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch (_) {}
+      throw error;
+    } finally {
+      client.release();
+    }
+    res.status(201).json({ message: sent });
   }));
 
   router.delete("/messages/:id", asyncRoute(async (req, res) => {
