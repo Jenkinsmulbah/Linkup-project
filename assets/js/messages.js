@@ -238,6 +238,65 @@
     const button = event.target.closest("[data-open-conversation]");
     if (button) openConversation(button.dataset.openConversation).catch(e => status(e.message,"error"));
   });
+  $("#active-members-list").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-open-conversation]");
+    if (button) openConversation(button.dataset.openConversation).catch(e => status(e.message,"error"));
+  });
+  let longPressTimer = null, longPressUsed = false;
+  $("#conversation-list").addEventListener("pointerdown", event => {
+    const row = event.target.closest("[data-open-conversation]");
+    if (!row || event.pointerType === "mouse") return;
+    longPressUsed = false;
+    clearTimeout(longPressTimer);
+    longPressTimer = setTimeout(() => {
+      longPressUsed = true;
+      const member = state.conversations.find(c => c.id === row.dataset.openConversation);
+      if (!member) return;
+      state.contextUser = member;
+      const menu = $("#member-context-menu");
+      menu.innerHTML = '<button data-member-action="open">Open conversation</button><button data-member-action="profile">View profile</button><button data-member-action="block">' + (member.is_blocked ? "Unblock member" : "Block member") + '</button>';
+      menu.style.left = Math.max(8, Math.min(event.clientX || 20, window.innerWidth - 210)) + "px";
+      menu.style.top = Math.max(8, Math.min(event.clientY || 80, window.innerHeight - 180)) + "px";
+      menu.hidden = false;
+    }, 550);
+  });
+  ["pointerup","pointercancel","pointerleave"].forEach(type => $("#conversation-list").addEventListener(type, () => clearTimeout(longPressTimer)));
+  $("#conversation-list").addEventListener("contextmenu", event => {
+    const row = event.target.closest("[data-open-conversation]");
+    if (!row) return;
+    event.preventDefault();
+    const member = state.conversations.find(c => c.id === row.dataset.openConversation);
+    if (!member) return;
+    state.contextUser = member;
+    const menu = $("#member-context-menu");
+    menu.innerHTML = '<button data-member-action="open">Open conversation</button><button data-member-action="profile">View profile</button><button data-member-action="block">' + (member.is_blocked ? "Unblock member" : "Block member") + '</button>';
+    menu.style.left = Math.max(8, Math.min(event.clientX, window.innerWidth - 210)) + "px";
+    menu.style.top = Math.max(8, Math.min(event.clientY, window.innerHeight - 180)) + "px";
+    menu.hidden = false;
+  });
+  $("#member-context-menu").addEventListener("click", async event => {
+    const action = event.target.closest("[data-member-action]")?.dataset.memberAction;
+    const member = state.contextUser;
+    if (!action || !member) return;
+    $("#member-context-menu").hidden = true;
+    try {
+      if (action === "open") await openConversation(member.id);
+      if (action === "profile") {
+        const data = await request("/api/workspace/members/" + encodeURIComponent(member.user_id) + "/profile");
+        const p = data.profile || {}, box = $("#member-profile-content");
+        box.textContent = "";
+        [["Name",p.display_name || p.username],["Username","@" + (p.username || "")],["Headline",p.headline],["About",p.bio],["Location",[p.city,p.country].filter(Boolean).join(", ")],["Skills",Array.isArray(p.skills)?p.skills.join(", "):""]].forEach(([label,value]) => { if(value){const line=document.createElement("p");const strong=document.createElement("strong");strong.textContent=label+": ";line.append(strong,document.createTextNode(value));box.append(line);} });
+        $("#member-profile-modal").hidden = false;
+      }
+      if (action === "block") {
+        if (!confirm(member.is_blocked ? "Unblock this member?" : "Block this member?")) return;
+        await request("/api/messages/blocks/" + encodeURIComponent(member.user_id), {method:member.is_blocked ? "DELETE" : "POST"});
+        member.is_blocked = !member.is_blocked;
+        renderConversations();
+      }
+    } catch(error) { status(error.message,"error"); }
+  });
+  $("#member-profile-close").addEventListener("click", () => { $("#member-profile-modal").hidden = true; });
   $("#member-search-results").addEventListener("click", (event) => {
     const button = event.target.closest("[data-start-conversation]");
     if (button) startConversation(button.dataset.startConversation).catch(e => status(e.message,"error"));
