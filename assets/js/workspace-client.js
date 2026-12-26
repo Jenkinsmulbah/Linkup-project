@@ -87,7 +87,7 @@
     const tabForView = ["notifications","announcements"].includes(name) ? "notifications"
       : ["communities","discussions","resources","member-profile"].includes(name) ? "communities"
       : ["projects","discover-projects","create-project"].includes(name) ? "projects"
-      : name === "chats" ? "chats" : "";
+      : name === "chats" ? "chats" : name === "discover" ? "discover" : "";
     document.querySelectorAll(".app-bottom-tab[data-view]").forEach(tab => {
       const active = tab.dataset.view === tabForView;
       tab.classList.toggle("active", active);
@@ -481,7 +481,7 @@
       currentUser = data.user;
       const overview = await request("/api/workspace/overview");
       renderOverview(overview);
-      switchView("chats");
+      switchView("discover");
       refreshMessageBadge();
       window.setInterval(refreshMessageBadge, 12000);
       window.addEventListener("focus", refreshMessageBadge);
