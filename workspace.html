@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-22">
   <link rel="stylesheet" href="assets/css/messages.css?v=20261226-11">
-  <link rel="stylesheet" href="assets/css/app-shell.css?v=inline-image-previews-1">
+  <link rel="stylesheet" href="assets/css/app-shell.css?v=20261226-02">
 </head>
 <body class="workspace-body">
   <a class="skip-link" href="#workspace-main">Skip to workspace</a>
@@ -108,7 +108,17 @@
                         <button type="button" data-emoji="😀">😀</button><button type="button" data-emoji="😂">😂</button><button type="button" data-emoji="🥹">🥹</button><button type="button" data-emoji="😍">😍</button><button type="button" data-emoji="👍">👍</button><button type="button" data-emoji="❤️">❤️</button><button type="button" data-emoji="🎉">🎉</button><button type="button" data-emoji="🙏">🙏</button><button type="button" data-emoji="🔥">🔥</button><button type="button" data-emoji="😊">😊</button><button type="button" data-emoji="🤝">🤝</button><button type="button" data-emoji="💡">💡</button>
                       </div>
                     </div>
-                    <button class="composer-icon-button composer-mic-button" id="message-microphone" type="button" aria-label="Record a voice message" title="Record voice message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/></svg></button>
+                    <button class="composer-icon-button composer-mic-button" id="message-microphone" type="button" aria-label="Hold to record a voice message" title="Hold to record; slide up to lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/></svg></button>
+                    <section id="voice-recording-panel" class="voice-recording-panel" hidden aria-live="polite">
+                      <div class="voice-recording-top"><span class="voice-recording-dot"></span><strong>Recording voice message</strong><time id="voice-recording-time">0:00</time></div>
+                      <canvas id="voice-recording-waveform" width="300" height="38" aria-label="Live audio waveform"></canvas>
+                      <p id="voice-recording-hint">Hold the microphone to record · Slide up to lock</p>
+                      <div class="voice-recording-actions">
+                        <button type="button" id="voice-cancel" class="voice-delete-button">Delete</button>
+                        <button type="button" id="voice-pause" class="voice-pause-button">Pause</button>
+                        <button type="button" id="voice-send" class="voice-send-button">Send voice</button>
+                      </div>
+                    </section>
                     <button class="composer-icon-button composer-send-button" id="message-send" type="submit" aria-label="Send message" title="Send message" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-7 18-3-7-8-3Z"/><path d="m11 14 5-5"/></svg></button>
                   </form>
                 </section>
@@ -516,6 +526,6 @@
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
   <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-25" defer></script>
-  <script src="assets/js/messages.js?v=inline-image-previews-1" defer></script>
+  <script src="assets/js/messages.js?v=20261226-10" defer></script>
 </body>
 </html>
