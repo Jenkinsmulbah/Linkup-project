@@ -97,3 +97,16 @@
  :root[data-chat-theme="violet"] .messenger-chat{background:#201832}
  :root[data-chat-theme="warm"] .messenger-chat{background:#2a1c16}
 }
+
+
+/* Keep message panes independently scrollable without trapping page gestures. */
+.member-search-results,.conversation-list,.message-thread{
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-gutter:stable;
+}
+@media(max-width:760px){
+  .messenger-shell{height:calc(100dvh - var(--header, 66px));min-height:0}
+  .messenger-chat{padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+  .message-thread{scroll-padding-bottom:12px}
+}
