@@ -325,6 +325,7 @@
       $("#project-space-message-form").dataset.projectId=projectId;
       $("#project-milestone-form").dataset.projectId=projectId;
       $("#project-invite-form").dataset.projectId=projectId;
+      $("#project-contribution-form").dataset.projectId=projectId;
       $("#project-milestone-form").hidden=!canManage;
       $("#project-invite-panel").hidden=!canManage;
       $("#project-lifecycle-actions").hidden=!isOwner;
