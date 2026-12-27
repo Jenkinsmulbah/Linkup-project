@@ -19,10 +19,13 @@ async function startApp({ query, connect, userId = ownerId } = {}) {
     pool: {
       async query(sql, params) {
         calls.push({ scope: "pool", sql, params });
+        if (query) {
+          const result = await query(sql, params, calls);
+          if (result !== undefined) return result;
+        }
         if (sql.includes("SELECT p.owner_user_id")) {
           return { rowCount: 1, rows: [{ owner_user_id: ownerId, status: "open", archived_at: null, is_owner: userId === ownerId, role: "", can_manage: userId === ownerId }] };
         }
-        if (query) return query(sql, params, calls);
         return { rowCount: 0, rows: [] };
       },
       async connect() {
