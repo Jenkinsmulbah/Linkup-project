@@ -532,17 +532,28 @@ app.post("/api/auth/password-reset/confirm", authLimiter, asyncRoute(async (req,
 app.post("/api/auth/password/change", requireAuth, asyncRoute(async (req, res) => {
   const parsed = changePasswordSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Password details are invalid." });
-  const found = await pool.query("SELECT password_hash FROM linkup.users WHERE id = $1", [req.auth.user_id]);
-  if (!found.rowCount || !(await verifyPassword(found.rows[0].password_hash, parsed.data.currentPassword))) {
-    return res.status(400).json({ error: "Current password is incorrect." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query("SELECT password_hash FROM linkup.users WHERE id = $1 FOR UPDATE", [req.auth.user_id]);
+    if (!found.rowCount || !(await verifyPassword(found.rows[0].password_hash, parsed.data.currentPassword))) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Current password is incorrect." });
+    }
+    const passwordHash = await hashPassword(parsed.data.newPassword);
+    await client.query("UPDATE linkup.users SET password_hash = $1, updated_at = now() WHERE id = $2", [passwordHash, req.auth.user_id]);
+    await client.query("UPDATE linkup.account_tokens SET consumed_at = now() WHERE user_id = $1 AND token_type = 'password_reset' AND consumed_at IS NULL", [req.auth.user_id]);
+    await client.query("UPDATE linkup.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [req.auth.user_id]);
+    await audit(client, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "auth.password_changed", req });
+    await client.query("COMMIT");
+    clearSessionCookie(res);
+    res.json({ message: "Password changed. Log in again with your new password." });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
-  const passwordHash = await hashPassword(parsed.data.newPassword);
-  await pool.query("UPDATE linkup.users SET password_hash = $1, updated_at = now() WHERE id = $2", [passwordHash, req.auth.user_id]);
-  await pool.query("UPDATE linkup.account_tokens SET consumed_at = now() WHERE user_id = $1 AND token_type = 'password_reset' AND consumed_at IS NULL", [req.auth.user_id]);
-  await pool.query("UPDATE linkup.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [req.auth.user_id]);
-  await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "auth.password_changed", req });
-  clearSessionCookie(res);
-  res.json({ message: "Password changed. Log in again with your new password." });
 }));
 
 
