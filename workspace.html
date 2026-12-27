@@ -47,10 +47,10 @@
   <main id="workspace-main" class="workspace-shell">
     
 
-    <section class="workspace-content chat-workspace">
+    <section class="workspace-content">
       <div class="workspace-alert" id="workspace-alert" role="status" aria-live="polite" hidden></div>
 
-      <section data-workspace-view="chats" class="chat-home-view">
+      <section data-workspace-view="chats" class="chat-home-view" hidden>
               <div class="messenger-shell" id="messenger-shell">
                 <aside class="messenger-inbox" aria-label="Chats">
                   <div class="inbox-heading"><div><span class="eyebrow">YOUR NETWORK</span><h1>Chats</h1></div></div>
@@ -225,7 +225,7 @@
         </section>
       </section>
 
-      <section data-workspace-view="discover" hidden>
+      <section data-workspace-view="discover">
         <div class="workspace-heading"><div><span class="eyebrow">COLLABORATION</span><h1>Find people to build with.</h1><p>Discover members by skills, interests, goals or location. Connect with people who can help move an idea forward.</p></div></div>
         <form id="discover-form" class="search-bar"><input name="q" maxlength="80" placeholder="Try “Python”, “research” or “design”"><button class="btn btn-primary" type="submit">Search</button></form>
         <div id="discover-results" class="member-grid"><div class="empty-state">Loading member profiles…</div></div>
