@@ -366,3 +366,53 @@ button.chat-person-avatar{
     background:var(--surface);
   }
 }
+
+
+/* Keep the chat as a strict header / scrolling thread / composer column. */
+body.chat-open .messenger-chat{
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  min-height:0;
+}
+body.chat-open .chat-header{position:relative;z-index:5;flex:0 0 auto}
+body.chat-open .chat-person-copy{position:relative;z-index:6;min-width:0;flex:1 1 auto}
+body.chat-open .chat-profile-trigger{
+  position:relative;
+  z-index:7;
+  pointer-events:auto;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+body.chat-open .message-status{flex:0 0 auto}
+body.chat-open .message-thread{
+  display:flex;
+  flex:1 1 0;
+  flex-direction:column;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding-bottom:24px;
+  scroll-padding-bottom:24px;
+}
+body.chat-open .message-compose{
+  position:relative;
+  z-index:4;
+  flex:0 0 auto;
+  margin-top:0;
+}
+.message-image-attachment img{
+  width:auto;
+  max-width:100%;
+  height:auto;
+  max-height:420px;
+  object-fit:contain;
+}
+.message-image-attachment.image-load-failed::after{
+  content:"Image preview unavailable. Tap to retry or open the attachment.";
+  display:block;
+  padding:8px 10px;
+  color:var(--muted);
+  font-size:.75rem;
+}
