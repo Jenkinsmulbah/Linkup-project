@@ -281,7 +281,7 @@
               <label>Skills needed<input name="skillsNeeded" value="${escapeHtml((p.skills_needed || []).join(", "))}" placeholder="Separate with commas"></label>
               <div class="form-grid">
                 <label>Visibility<select name="visibility"><option value="private" ${p.visibility === "private" ? "selected" : ""}>Private</option><option value="public" ${p.visibility === "public" ? "selected" : ""}>Public</option></select></label>
-                <label>Status<select name="status"><option value="draft" ${p.status === "draft" ? "selected" : ""}>Draft</option><option value="open" ${p.status === "open" ? "selected" : ""}>Open for collaborators</option></select></label>
+                <label>Status<select name="status"><option value="draft" ${p.status === "draft" ? "selected" : ""}>Draft</option><option value="open" ${p.status === "open" ? "selected" : ""}>Open for collaborators</option><option value="in_progress" ${p.status === "in_progress" ? "selected" : ""}>In progress</option><option value="paused" ${p.status === "paused" ? "selected" : ""}>Paused</option><option value="completed" ${p.status === "completed" ? "selected" : ""}>Completed</option></select></label>
               </div>
               <div class="card-actions"><button class="btn btn-primary btn-small" type="submit">Save changes</button><button class="btn btn-secondary btn-small" type="button" data-project-delete="${escapeHtml(p.id)}">Delete project</button></div>
             </form>
