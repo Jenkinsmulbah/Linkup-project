@@ -191,7 +191,12 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
         [otherId, req.auth.user_id, parsed.data.body.slice(0, 180), id.data]
       );
       await client.query("UPDATE linkup.message_conversations SET updated_at=now() WHERE id=$1", [id.data]);
-      await client.query("SELECT pg_notify('linkup_realtime',$1)", [JSON.stringify({type:"direct_message",conversationId:id.data,recipients:[req.auth.user_id,otherId]})]);
+      await client.query("SELECT pg_notify('linkup_realtime',$1)", [JSON.stringify({
+        type:"direct_message",
+        conversationId:id.data,
+        recipients:[req.auth.user_id,otherId],
+        message: { ...result.rows[0], sender_name: "You" }
+      })]);
       await audit(client, { actorUserId: req.auth.user_id, subjectUserId: otherId, eventType: "workspace.direct_message_sent", req, metadata: { conversation_id: id.data, message_id: result.rows[0].id } });
       await client.query("COMMIT");
       sent = result.rows[0];
@@ -201,7 +206,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
     } finally {
       client.release();
     }
-    res.status(201).json({ message: sent });
+    res.status(201).json({ message: { ...sent, sender_name: "You" } });
   }));
 
 
@@ -247,14 +252,23 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
       );
       await client.query("UPDATE linkup.message_conversations SET updated_at=now() WHERE id=$1",[id.data]);
       await audit(client,{actorUserId:req.auth.user_id,subjectUserId:otherId,eventType:"workspace.direct_message_attachment_sent",req,metadata:{conversation_id:id.data,message_id:message.rows[0].id,attachment_id:attachment.rows[0].id,size_bytes:req.body.length}});
-      await client.query("SELECT pg_notify('linkup_realtime',$1)",[JSON.stringify({type:"direct_message",conversationId:id.data,recipients:[req.auth.user_id,otherId]})]);
+      await client.query("SELECT pg_notify('linkup_realtime',$1)",[JSON.stringify({
+        type:"direct_message",
+        conversationId:id.data,
+        recipients:[req.auth.user_id,otherId],
+        message: { ...message.rows[0], sender_name: "You", attachment_id: attachment.rows[0].id,
+          attachment_name: attachment.rows[0].file_name, attachment_type: attachment.rows[0].mime_type,
+          attachment_size: attachment.rows[0].size_bytes }
+      })]);
       await client.query("COMMIT");
       uploaded={message:message.rows[0],attachment:attachment.rows[0]};
     } catch(error) {
       try { await client.query("ROLLBACK"); } catch (_) {}
       throw error;
     } finally { client.release(); }
-    res.status(201).json(uploaded);
+    res.status(201).json({ ...uploaded, message: { ...uploaded.message, sender_name: "You",
+      attachment_id: uploaded.attachment.id, attachment_name: uploaded.attachment.file_name,
+      attachment_type: uploaded.attachment.mime_type, attachment_size: uploaded.attachment.size_bytes } });
   }));
 
   router.get("/attachments/:id", asyncRoute(async(req,res) => {
