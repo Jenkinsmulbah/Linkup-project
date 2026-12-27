@@ -955,7 +955,7 @@
     const projectJoin = event.target.closest("[data-project-join]");
     const projectReview = event.target.closest("[data-project-review]");
     if(projectSpace){const backTo=document.querySelector('[data-workspace-view="discover-projects"]:not([hidden])')?"discover-projects":"projects";await openProjectSpace(projectSpace.dataset.projectSpace,backTo);return;}
-    if(projectJoin){projectJoin.disabled=true;try{const result=await request("/api/workspace/projects/"+encodeURIComponent(projectJoin.dataset.projectJoin)+"/join",{method:"POST",body:{}});alertMessage(result.message,"success");await loadDiscoverProjects($("#discover-projects-form").elements.q.value);}catch(error){alertMessage(error.message,"error");projectJoin.disabled=false;}return;}
+    if(projectJoin){document.querySelector("#project-application-form").dataset.projectId=projectJoin.dataset.projectApply;document.querySelector("#project-application-title").textContent="Apply to join: "+(projectJoin.closest(".project-item")?.querySelector("h3")?.textContent||"this project");switchView("apply-project");return;}
     if(projectReview){projectReview.disabled=true;try{const id=document.querySelector('[data-workspace-view="project-collaboration"]').dataset.projectId;const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/team/"+encodeURIComponent(projectReview.dataset.projectReview),{method:"PATCH",body:{status:projectReview.dataset.status}});alertMessage(result.message,"success");await openProjectSpace(id,"projects");}catch(error){alertMessage(error.message,"error");projectReview.disabled=false;}return;}
     const connect = event.target.closest("[data-connect]");
     const communityOpen = event.target.closest("[data-community-open]");
