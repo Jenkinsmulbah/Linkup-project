@@ -272,6 +272,8 @@
               <label>Project title<input name="title" maxlength="120" required value="${escapeHtml(p.title)}"></label>
               <label>Short summary<input name="summary" maxlength="240" value="${escapeHtml(p.summary || "")}"></label>
               <label>Project description<textarea name="description" maxlength="2000" rows="3">${escapeHtml(p.description || "")}</textarea></label>
+              <label>Project objective<textarea name="objective" maxlength="1200" rows="3">${escapeHtml(p.objective || "")}</textarea></label>
+              <label>Expected outcome<textarea name="expectedOutcome" maxlength="1200" rows="3">${escapeHtml(p.expected_outcome || "")}</textarea></label>
               <label>Skills needed<input name="skillsNeeded" value="${escapeHtml((p.skills_needed || []).join(", "))}" placeholder="Separate with commas"></label>
               <div class="form-grid">
                 <label>Visibility<select name="visibility"><option value="private" ${p.visibility === "private" ? "selected" : ""}>Private</option><option value="public" ${p.visibility === "public" ? "selected" : ""}>Public</option></select></label>
@@ -968,7 +970,7 @@
     try {
       const result = await request("/api/workspace/projects", { method: "POST", body: {
         title: form.elements.title.value, summary: form.elements.summary.value,
-        description: form.elements.description.value, visibility: form.elements.visibility.value,
+        description: form.elements.description.value, objective: form.elements.objective.value, expectedOutcome: form.elements.expectedOutcome.value, visibility: form.elements.visibility.value,
         status: form.elements.status.value, skillsNeeded: splitList(form.elements.skillsNeeded.value, 20)
       }});
       form.reset();
@@ -997,6 +999,7 @@
           title: form.elements.title.value,
           summary: form.elements.summary.value,
           description: form.elements.description.value,
+          objective: form.elements.objective.value, expectedOutcome: form.elements.expectedOutcome.value,
           skillsNeeded: splitList(form.elements.skillsNeeded.value, 20),
           visibility: form.elements.visibility.value,
           status: form.elements.status.value
