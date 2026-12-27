@@ -19,7 +19,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.use(messagingLimiter);
 
   const startSchema = z.object({ userId: z.string().uuid() }).strict();
-  const messageSchema = z.object({ body: z.string().trim().min(1).max(4000) }).strict();
+  const messageSchema = z.object({ body: z.string().trim().min(1).max(4000), clientMessageId: z.string().uuid().optional() }).strict();
   const reportSchema = z.object({
     reason: z.enum(["spam", "harassment", "hate", "threats", "inappropriate", "other"]),
     details: z.string().trim().max(1000).default("")
@@ -149,7 +149,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
       [id.data, req.auth.user_id]
     );
     const result = await pool.query(
-      `SELECT m.id,m.sender_user_id,m.body,m.created_at,m.edited_at,m.deleted_at,
+      `SELECT m.id,m.sender_user_id,m.body,m.client_message_id,m.created_at,m.edited_at,m.deleted_at,
         COALESCE(mp.display_name,u.username) AS sender_name,
         a.id AS attachment_id,a.file_name AS attachment_name,a.mime_type AS attachment_type,a.size_bytes AS attachment_size
        FROM (
@@ -183,8 +183,8 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
     try {
       await client.query("BEGIN");
       const result = await client.query(
-        "INSERT INTO linkup.messages(conversation_id,sender_user_id,body) VALUES($1,$2,$3) RETURNING id,sender_user_id,body,created_at",
-        [id.data, req.auth.user_id, parsed.data.body]
+        "INSERT INTO linkup.messages(conversation_id,sender_user_id,body,client_message_id) VALUES($1,$2,$3,$4) RETURNING id,sender_user_id,body,created_at,client_message_id",
+        [id.data, req.auth.user_id, parsed.data.body, parsed.data.clientMessageId || null]
       );
       await client.query(
         "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'direct_message','New message',$3,$4)",
@@ -216,6 +216,19 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
     res.status(201).json({ message: { ...sent, sender_name: "You" } });
   }));
 
+
+  router.post("/conversations/:id/messages/:messageId/displayed", asyncRoute(async (req, res) => {
+    const conversationId = z.string().uuid().safeParse(req.params.id);
+    const messageId = z.string().uuid().safeParse(req.params.messageId);
+    const parsed = z.object({ clientMessageId:z.string().uuid(), visibility:z.enum(["visible","hidden","prerender"]).default("visible"), network:z.enum(["wifi","mobile"]).default("wifi") }).strict().safeParse(req.body);
+    if (!conversationId.success || !messageId.success || !parsed.success) return res.status(400).json({error:"Invalid rendered-message acknowledgement."});
+    const found = await pool.query("SELECT m.id,m.client_message_id,m.sender_user_id FROM linkup.messages m JOIN linkup.message_conversations c ON c.id=m.conversation_id WHERE m.id=$1 AND m.conversation_id=$2 AND (c.participant_one_id=$3 OR c.participant_two_id=$3) AND c.closed_at IS NULL AND m.sender_user_id<>$3", [messageId.data,conversationId.data,req.auth.user_id]);
+    if (!found.rowCount || found.rows[0].client_message_id !== parsed.data.clientMessageId) return res.status(404).json({error:"Message not found for this acknowledgement."});
+    await pool.query("INSERT INTO linkup.message_display_acks(message_id,recipient_user_id,client_message_id,recipient_visibility,recipient_network) VALUES($1,$2,$3,$4,$5) ON CONFLICT(message_id,recipient_user_id) DO UPDATE SET client_message_id=EXCLUDED.client_message_id,recipient_visibility=EXCLUDED.recipient_visibility,recipient_network=EXCLUDED.recipient_network,rendered_at=now()", [messageId.data,req.auth.user_id,parsed.data.clientMessageId,parsed.data.visibility,parsed.data.network]);
+    const event = {type:"message_displayed",conversationId:conversationId.data,messageId:messageId.data,clientMessageId:parsed.data.clientMessageId,visibility:parsed.data.visibility,network:parsed.data.network,recipients:[found.rows[0].sender_user_id]};
+    await pool.query("SELECT pg_notify('linkup_realtime',$1)", [JSON.stringify(event)]);
+    res.set("Cache-Control","no-store"); res.json({acknowledged:true});
+  }));
 
   const attachmentTypes = new Set([
     "image/jpeg","image/png","image/webp","application/pdf","text/plain",
