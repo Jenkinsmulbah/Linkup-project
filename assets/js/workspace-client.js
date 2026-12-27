@@ -559,7 +559,9 @@
     if (!rows.length) { target.innerHTML = '<div class="empty-state">No notifications yet. Updates will appear here when people connect with you.</div>'; return; }
     target.innerHTML = rows.map(n => {
       const actorName = n.actor_name || "LINKUP member";
-      const actor = n.actor_user_id ? '<div class="notification-actor"><button class="notification-avatar-link" type="button" data-notification-profile="' + escapeHtml(n.actor_user_id) + '" aria-label="View ' + escapeHtml(actorName) + ' profile"><img class="notification-avatar" src="' + escapeHtml((n.actor_photo_url ? API + n.actor_photo_url : window.LINKUP_AVATAR.identiconDataUri(actorName,n.actor_user_id))) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></button><button class="notification-actor-name" type="button" data-notification-profile="' + escapeHtml(n.actor_user_id) + '">' + escapeHtml(actorName) + '</button></div>' : "";
+      const actorFallback = window.LINKUP_AVATAR.identiconDataUri(actorName,n.actor_user_id);
+      const actorImage = n.actor_photo_url ? API + n.actor_photo_url : actorFallback;
+      const actor = n.actor_user_id ? '<div class="notification-actor"><button class="notification-avatar-link" type="button" data-notification-profile="' + escapeHtml(n.actor_user_id) + '" aria-label="View ' + escapeHtml(actorName) + ' profile"><img class="notification-avatar" src="' + escapeHtml(actorImage) + '" onerror="this.onerror=null;this.src=\'' + escapeHtml(actorFallback) + '\';" alt="" loading="lazy" referrerpolicy="no-referrer"></button><button class="notification-actor-name" type="button" data-notification-profile="' + escapeHtml(n.actor_user_id) + '">' + escapeHtml(actorName) + '</button></div>' : "";
       let requestActions = "";
       if (n.notification_type === "connection_request" && n.resource_id && n.connection_status === "pending") {
         requestActions = '<div class="card-actions notification-actions"><button class="btn btn-primary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="accepted" data-notification-id="' + escapeHtml(n.id) + '">Accept</button><button class="btn btn-secondary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="declined" data-notification-id="' + escapeHtml(n.id) + '">Decline</button></div>';
@@ -591,7 +593,8 @@
       const data = await request("/api/workspace/members/" + encodeURIComponent(userId) + "/profile", { cache: "no-store" });
       const p = data.profile || {};
       const name = p.display_name || p.username || "LINKUP member";
-      content.innerHTML = '<div class="notification-profile-identity"><img src="' + escapeHtml(p.profile_photo_url ? API + p.profile_photo_url : window.LINKUP_AVATAR.identiconDataUri(name,p.user_id)) + '" alt="" referrerpolicy="no-referrer"><div><h2>' + escapeHtml(name) + '</h2><p>@' + escapeHtml(p.username || "") + '</p><p>' + escapeHtml([p.city,p.country].filter(Boolean).join(", ")) + '</p></div></div>' +
+      const profileFallback = window.LINKUP_AVATAR.identiconDataUri(name,p.user_id);
+      content.innerHTML = '<div class="notification-profile-identity"><img src="' + escapeHtml(p.profile_photo_url ? API + p.profile_photo_url : profileFallback) + '" onerror="this.onerror=null;this.src=\'' + escapeHtml(profileFallback) + '\';" alt="" referrerpolicy="no-referrer"><div><h2>' + escapeHtml(name) + '</h2><p>@' + escapeHtml(p.username || "") + '</p><p>' + escapeHtml([p.city,p.country].filter(Boolean).join(", ")) + '</p></div></div>' +
         (p.headline ? '<p>' + escapeHtml(p.headline) + '</p>' : '') +
         (p.bio ? '<section><h3>About</h3><p>' + escapeHtml(p.bio) + '</p></section>' : '') +
         ["skills","interests","goals"].map(key => Array.isArray(p[key]) && p[key].length ? '<section><h3>' + key[0].toUpperCase() + key.slice(1) + '</h3><div class="tag-row">' + p[key].map(value => '<span>' + escapeHtml(value) + '</span>').join("") + '</div></section>' : '').join("");
