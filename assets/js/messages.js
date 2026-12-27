@@ -252,6 +252,9 @@
     $("#member-search-results").innerHTML = "";
     $("#member-search").value = "";
   }
+  // Workspace member cards can open an existing or new direct conversation.
+  window.LINKUP_START_CONVERSATION = userId => startConversation(String(userId || ""));
+
   async function searchPeople(q) {
     const box = $("#member-search-results");
     const requestId = ++state.searchRequest;
