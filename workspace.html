@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-22">
   <link rel="stylesheet" href="assets/css/messages.css?v=20261226-11">
-  <link rel="stylesheet" href="assets/css/app-shell.css?v=chat-media-voice-1">
+  <link rel="stylesheet" href="assets/css/app-shell.css?v=chat-fullwidth-profile-1">
 </head>
 <body class="workspace-body">
   <a class="skip-link" href="#workspace-main">Skip to workspace</a>
@@ -69,8 +69,8 @@
                   <div id="message-status" class="message-status" role="status" aria-live="polite" hidden></div>
                   <header class="chat-header">
                     <button type="button" id="mobile-inbox-back" class="mobile-inbox-back" aria-label="Back to chats" title="Back to chats">‹</button>
-                    <div class="chat-person-avatar" id="active-contact-avatar" aria-hidden="true">?</div>
-                    <div class="chat-person-copy"><h2 id="active-contact-name">Choose a conversation</h2><p id="active-contact-meta">Your direct conversations appear here.</p></div>
+                    <button class="chat-person-avatar chat-profile-trigger" id="active-contact-avatar" type="button" aria-label="View member profile" disabled>?</button>
+                    <div class="chat-person-copy"><button class="chat-person-name chat-profile-trigger" id="active-contact-name" type="button" disabled>Choose a conversation</button><p id="active-contact-meta">Your direct conversations appear here.</p></div>
                     <div class="chat-header-actions">
                       <div class="menu-wrap">
                         <button type="button" id="chat-options-toggle" class="chat-icon-button more-options-button" aria-label="Chat options" aria-haspopup="true" aria-expanded="false" title="More options">⋮</button>
