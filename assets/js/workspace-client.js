@@ -888,6 +888,17 @@
     catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
+  $("#project-application-form").addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{
+      const result=await request("/api/workspace/projects/"+encodeURIComponent(form.dataset.projectId)+"/applications",{method:"POST",body:{
+        motivation:form.elements.motivation.value,skills:splitList(form.elements.skills.value,20),
+        experience:form.elements.experience.value,contribution:form.elements.contribution.value
+      }});
+      alertMessage(result.message,"success");form.reset();switchView("discover-projects");await loadDiscoverProjects($("#discover-projects-form").elements.q.value);
+    }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+
   $("#project-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
