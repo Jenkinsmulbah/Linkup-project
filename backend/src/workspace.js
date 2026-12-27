@@ -166,9 +166,9 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     if (!parsed.success) return res.status(400).json({ error: "Check the project details and try again." });
     const p = parsed.data;
     const result = await pool.query(
-      `INSERT INTO linkup.projects (owner_user_id, title, summary, description, status, visibility, skills_needed)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
-       RETURNING id, title, summary, description, status, visibility, skills_needed, created_at, updated_at`,
+      `INSERT INTO linkup.projects (owner_user_id, title, summary, description, objective, expected_outcome, status, visibility, skills_needed)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       RETURNING id, title, summary, description, objective, expected_outcome, status, visibility, skills_needed, created_at, updated_at`,
       [req.auth.user_id, p.title, p.summary, p.description, p.objective, p.expectedOutcome, p.status, p.visibility, p.skillsNeeded]
     );
     await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "workspace.project_created", req, metadata: { project_id: result.rows[0].id } });
@@ -185,7 +185,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     experience: z.string().trim().max(2000).default(""),
     contribution: z.string().trim().min(10).max(2000)
   }).strict();
-  const inviteSchema = z.object({ userId: z.string().uuid(), role: z.enum(["member","co_lead"]).default("member") }).strict();
+  const inviteSchema = z.object({ username: z.string().trim().min(3).max(30), role: z.enum(["member","co_lead"]).default("member") }).strict();
   const milestoneSchema = z.object({
     title: z.string().trim().min(1).max(120),
     description: z.string().trim().max(1000).default(""),
@@ -281,10 +281,11 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     if(!manager) return res.status(404).json({error:"Project not found."});
     if(!manager.can_manage) return res.status(403).json({error:"You do not have permission to invite team members."});
     if(parsed.data.userId===req.auth.user_id) return res.status(400).json({error:"You cannot invite yourself."});
-    const target=await pool.query("SELECT id FROM linkup.users WHERE id=$1 AND status='active'",[parsed.data.userId]);
+    const target=await pool.query("SELECT id FROM linkup.users WHERE lower(username)=lower($1) AND status='active'",[parsed.data.username]);
     if(!target.rowCount) return res.status(404).json({error:"Member not found."});
-    const result=await pool.query("INSERT INTO linkup.project_invitations(project_id,inviter_user_id,invitee_user_id,role,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(project_id,invitee_user_id) DO UPDATE SET inviter_user_id=EXCLUDED.inviter_user_id,role=EXCLUDED.role,status='pending',updated_at=now() RETURNING id",[id.data,req.auth.user_id,parsed.data.userId,parsed.data.role]);
-    await pool.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_invitation','Project team invitation','You have been invited to join a project team.',$3)",[parsed.data.userId,req.auth.user_id,id.data]);
+    if(target.rows[0].id===req.auth.user_id) return res.status(400).json({error:"You cannot invite yourself."});
+    const result=await pool.query("INSERT INTO linkup.project_invitations(project_id,inviter_user_id,invitee_user_id,role,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(project_id,invitee_user_id) DO UPDATE SET inviter_user_id=EXCLUDED.inviter_user_id,role=EXCLUDED.role,status='pending',updated_at=now() RETURNING id",[id.data,req.auth.user_id,target.rows[0].id,parsed.data.role]);
+    await pool.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_invitation','Project team invitation','You have been invited to join a project team.',$3)",[target.rows[0].id,req.auth.user_id,id.data]);
     res.status(201).json({invitationId:result.rows[0].id,message:"Invitation sent."});
   }));
 
