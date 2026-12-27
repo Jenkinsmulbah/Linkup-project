@@ -495,13 +495,65 @@
     }).join(""):'<div class="empty-state">'+(query?"No members match that search.":"No members found.")+'</div>';
   }
 
+  function formatCommunityTimestamp(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit", month: "short", year: "numeric",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(date);
+    const part = type => parts.find(item => item.type === type)?.value || "";
+    const dateLabel = part("day") + " " + part("month") +
+      (Number(part("year")) !== new Date().getFullYear() ? " " + part("year") : "");
+    return dateLabel + ", " + part("hour") + ":" + part("minute");
+  }
+
+  function closeCommunityPostMenus(returnFocus = false) {
+    $(".community-post-actions .community-post-menu:not([hidden])").forEach(menu => {
+      menu.hidden = true;
+      const trigger = menu.parentElement?.querySelector("[data-community-post-menu-toggle]");
+      trigger?.setAttribute("aria-expanded", "false");
+      if (returnFocus) trigger?.focus();
+    });
+  }
+
+  function positionCommunityPostMenu(wrapper) {
+    const trigger = wrapper.querySelector("[data-community-post-menu-toggle]");
+    const menu = wrapper.querySelector(".community-post-menu");
+    if (!trigger || !menu) return;
+    const rect = trigger.getBoundingClientRect();
+    const nav = $(".app-bottom-tabs");
+    const navTop = nav && getComputedStyle(nav).display !== "none"
+      ? nav.getBoundingClientRect().top : window.innerHeight;
+    const bottomLimit = Math.min(window.innerHeight - 8, navTop - 8);
+    const right = Math.max(8, window.innerWidth - rect.right);
+    menu.style.right = right + "px";
+    menu.style.left = "auto";
+    menu.style.maxHeight = Math.max(88, bottomLimit - 16) + "px";
+    menu.style.top = (rect.bottom + menu.offsetHeight + 6 <= bottomLimit
+      ? rect.bottom + 6
+      : Math.max(8, rect.top - Math.min(menu.offsetHeight, rect.top - 16) - 6)) + "px";
+  }
+
   async function loadCommunityPosts(channelId) {
     if(!activeCommunity) return;
+    closeCommunityPostMenus();
     const target=$("#community-post-feed");
     target.innerHTML='<div class="empty-state">Loading discussions…</div>';
     try{
       const data=await request("/api/workspace/communities/"+encodeURIComponent(activeCommunity)+"/posts?channelId="+encodeURIComponent(channelId));
-      target.innerHTML=data.posts.length?data.posts.map(p=>'<article class="project-item"><div class="project-item-top"><div><h3>'+escapeHtml(p.title)+'</h3><div class="member-meta">'+escapeHtml(p.author_name)+' · '+new Date(p.created_at).toLocaleString()+' · '+(p.post_type==="announcement"?"Announcement":"Discussion")+'</div></div><span class="project-status">'+(p.is_pinned?"Pinned":Number(p.reply_count)+" replies")+(p.is_locked?" · Locked":"")+'</span></div><p>'+escapeHtml(p.body)+'</p><div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-community-replies="'+escapeHtml(p.id)+'">View / reply</button><button class="btn btn-ghost btn-small" type="button" data-community-report="'+escapeHtml(p.id)+'">Report</button>'+((["owner","admin","moderator"].includes(activeCommunityRole))?'<button class="btn btn-ghost btn-small" type="button" data-community-moderate="'+escapeHtml(p.id)+'" data-moderation="pin" data-value="'+(!p.is_pinned)+'">'+(p.is_pinned?"Unpin":"Pin")+'</button><button class="btn btn-ghost btn-small" type="button" data-community-moderate="'+escapeHtml(p.id)+'" data-moderation="lock" data-value="'+(!p.is_locked)+'">'+(p.is_locked?"Unlock":"Lock")+'</button><button class="btn btn-ghost btn-small" type="button" data-community-moderate="'+escapeHtml(p.id)+'" data-moderation="remove">Remove</button>':'')+'</div><div data-community-reply-list="'+escapeHtml(p.id)+'" hidden></div></article>').join(""):'<div class="empty-state">No discussions in this channel yet. Start the first one.</div>';
+      const moderator=["owner","admin","moderator"].includes(activeCommunityRole);
+      const ownId=String(currentUser?.id ?? currentUser?.user_id ?? "");
+      target.innerHTML=data.posts.length?data.posts.map(p=>{
+        const postId=escapeHtml(p.id);
+        const ownPost=Boolean(ownId)&&String(p.author_user_id)===ownId;
+        const showReport=!ownPost;
+        const showActions=showReport||moderator;
+        const menuId="community-post-menu-"+postId;
+        const menuItems=(showReport?'<button type="button" role="menuitem" data-community-post-menu-item data-community-report="'+postId+'">Report</button>':"")+
+          (moderator?'<button type="button" role="menuitem" data-community-post-menu-item data-community-moderate="'+postId+'" data-moderation="pin" data-value="'+(!p.is_pinned)+'">'+(p.is_pinned?"Unpin":"Pin")+'</button><button type="button" role="menuitem" data-community-post-menu-item data-community-moderate="'+postId+'" data-moderation="lock" data-value="'+(!p.is_locked)+'">'+(p.is_locked?"Unlock":"Lock")+'</button><button type="button" role="menuitem" data-community-post-menu-item data-community-moderate="'+postId+'" data-moderation="remove">Remove</button>':"");
+        return '<article class="project-item community-post-card"><div class="project-item-top community-post-top"><div class="community-post-heading-copy"><h3>'+escapeHtml(p.title)+'</h3><div class="member-meta">'+escapeHtml(p.author_name)+' · '+escapeHtml(formatCommunityTimestamp(p.created_at))+' · '+(p.post_type==="announcement"?"Announcement":"Discussion")+'</div></div><div class="community-post-actions"><span class="project-status">'+(p.is_pinned?"Pinned":Number(p.reply_count)+" replies")+(p.is_locked?" · Locked":"")+'</span>'+(showActions?'<div class="community-post-menu-wrap"><button class="community-post-menu-toggle" type="button" data-community-post-menu-toggle aria-label="Post actions" aria-haspopup="menu" aria-expanded="false" aria-controls="'+menuId+'">⋮</button><div class="community-post-menu" id="'+menuId+'" role="menu" aria-label="Post actions" hidden>'+menuItems+'</div></div>':"")+'</div></div><p>'+escapeHtml(p.body)+'</p><div class="card-actions community-post-card-actions"><button class="btn btn-secondary btn-small community-post-reply" type="button" data-community-replies="'+postId+'">View / reply</button></div><div data-community-reply-list="'+postId+'" hidden></div></article>';
+      }).join(""):'<div class="empty-state">No discussions in this channel yet. Start the first one.</div>';
     }catch(error){target.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';}
   }
 
@@ -702,6 +754,27 @@
     const target = event.target instanceof Element ? event.target : event.target.parentElement;
     if (!target) return;
 
+    const postMenuToggle=target.closest("[data-community-post-menu-toggle]");
+    if(postMenuToggle){
+      event.preventDefault();
+      const wrapper=postMenuToggle.closest(".community-post-menu-wrap");
+      const menu=wrapper?.querySelector(".community-post-menu");
+      const opening=Boolean(menu?.hidden);
+      closeCommunityPostMenus();
+      if(opening&&menu){
+        menu.hidden=false;
+        postMenuToggle.setAttribute("aria-expanded","true");
+        positionCommunityPostMenu(wrapper);
+        requestAnimationFrame(()=>menu.querySelector('[role="menuitem"]')?.focus());
+      }
+      return;
+    }
+    if(target.closest("[data-community-post-menu-item]")){
+      closeCommunityPostMenus();
+    }else if(!target.closest(".community-post-actions")){
+      closeCommunityPostMenus();
+    }
+
     const memberProfileLink=target.closest("[data-member-profile-link]");
     if(memberProfileLink){event.preventDefault();openCommunityMemberProfile(memberProfileLink.dataset.memberId);return;}
 
@@ -766,6 +839,27 @@
       switchView(shortcut.dataset.goView);
     }
   }, true);
+
+  document.addEventListener("keydown",event=>{
+    const menu=$(".community-post-actions .community-post-menu:not([hidden])");
+    if(!menu)return;
+    const items=$$('[role="menuitem"]',menu);
+    const index=items.indexOf(document.activeElement);
+    if(event.key==="Escape"){
+      event.preventDefault();
+      closeCommunityPostMenus(true);
+    }else if(event.key==="ArrowDown"||event.key==="ArrowUp"||event.key==="Home"||event.key==="End"){
+      event.preventDefault();
+      const next=event.key==="Home"?0:event.key==="End"?items.length-1:
+        (index+(event.key==="ArrowDown"?1:-1)+items.length)%items.length;
+      items[next]?.focus();
+    }
+  });
+  document.addEventListener("focusin",event=>{
+    const target=event.target instanceof Element?event.target:null;
+    if(target&&!target.closest(".community-post-actions"))closeCommunityPostMenus();
+  });
+  document.addEventListener("scroll",()=>closeCommunityPostMenus(),true);
 
   function renderInlineProfilePreview() {
     const form = $("#profile-form");
