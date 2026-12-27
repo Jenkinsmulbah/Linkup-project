@@ -114,6 +114,38 @@
     renderConversations();
     
   }
+  const latencyTestEnabled = new URLSearchParams(location.search).get("latencyTest") === "1";
+  const latencyStorageKey = "linkup-message-latency-v1";
+  const latencyPending = new Map();
+  let latencyNetwork = "wifi";
+  let latencySamples = [];
+  try { latencySamples = JSON.parse(localStorage.getItem(latencyStorageKey) || "[]"); if (!Array.isArray(latencySamples)) latencySamples = []; } catch (_) { latencySamples = []; }
+  function saveLatencySamples() { try { localStorage.setItem(latencyStorageKey, JSON.stringify(latencySamples.slice(-1000))); } catch (_) {} }
+  function updateLatencyPanel() {
+    const panel = document.getElementById("linkup-latency-panel"); if (!panel) return;
+    const good = latencySamples.filter(x => x.outcome === "ack").map(x => x.latencyMs).sort((a,b) => a-b);
+    const failed = latencySamples.filter(x => x.outcome !== "ack").length;
+    const p = q => good.length ? Math.round(good[Math.min(good.length-1, Math.ceil(good.length*q)-1)]) + " ms" : "—";
+    panel.querySelector("[data-latency-summary]").textContent = "Acked: " + good.length + " · Failed: " + failed + " · Pending: " + latencyPending.size + " · Median: " + p(.5) + " · p95: " + p(.95);
+    panel.querySelector("[data-latency-network]").textContent = "Network label: " + (latencyNetwork === "wifi" ? "Wi-Fi" : "Mobile data");
+  }
+  function recordLatency(item) { latencySamples.push({ ...item, recordedAt: new Date().toISOString() }); latencySamples = latencySamples.slice(-1000); saveLatencySamples(); updateLatencyPanel(); }
+  function acknowledgeRenderedMessage(message, conversationId) {
+    if (!message || !message.id || !message.client_message_id || message.sender_user_id === window.LINKUP_CURRENT_USER_ID || !conversationId) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => request("/api/messages/conversations/" + encodeURIComponent(conversationId) + "/messages/" + encodeURIComponent(message.id) + "/displayed", { method: "POST", body: { clientMessageId: message.client_message_id, visibility: document.visibilityState || "visible" } }).catch(error => console.warn("[LINKUP latency] acknowledgement failed", error.message))));
+  }
+  function initializeLatencyPanel() {
+    if (!latencyTestEnabled || document.getElementById("linkup-latency-panel")) return;
+    const panel = document.createElement("aside"); panel.id = "linkup-latency-panel";
+    panel.style.cssText = "position:fixed;z-index:99999;left:8px;right:8px;bottom:8px;background:#101820;color:#fff;border:1px solid #536273;border-radius:10px;padding:10px;font:12px/1.45 system-ui;box-shadow:0 4px 18px #0008";
+    panel.innerHTML = '<strong>LINKUP latency test</strong><div data-latency-summary style="margin:5px 0"></div><div data-latency-network style="margin-bottom:7px"></div><button type="button" data-latency-toggle>Switch network label</button> <button type="button" data-latency-export>Export CSV</button> <button type="button" data-latency-reset>Reset</button>';
+    document.body.appendChild(panel);
+    panel.querySelector("[data-latency-toggle]").addEventListener("click", () => { latencyNetwork = latencyNetwork === "wifi" ? "mobile" : "wifi"; updateLatencyPanel(); });
+    panel.querySelector("[data-latency-export]").addEventListener("click", () => { const cols = ["recordedAt","clientMessageId","conversationId","network","outcome","latencyMs","senderVisibility","recipientVisibility","reason"]; const csv = [cols.join(","), ...latencySamples.map(row => cols.map(k => '"' + String(row[k] == null ? "" : row[k]).replace(/"/g, '""') + '"').join(","))].join("\\n"); const url = URL.createObjectURL(new Blob([csv], {type:"text/csv"})); const a = document.createElement("a"); a.href=url; a.download="linkup-latency-"+Date.now()+".csv"; a.click(); URL.revokeObjectURL(url); });
+    panel.querySelector("[data-latency-reset]").addEventListener("click", () => { if (!confirm("Clear latency results on this device?")) return; latencySamples=[]; saveLatencySamples(); updateLatencyPanel(); });
+    updateLatencyPanel();
+  }
+  if (latencyTestEnabled) initializeLatencyPanel();
   function renderMessages(messages, options = {}) {
     state.threadMessages = Array.isArray(messages) ? messages.slice(-80) : [];
     messages = state.threadMessages;
@@ -159,6 +191,7 @@
       requestAnimationFrame(() => { if (container.dataset.stickToBottom === "1") container.scrollTop = container.scrollHeight; });
     } else container.scrollTop = previousScrollTop;
     loadInlineImages(container);
+    if (state.activeId) messages.forEach(message => acknowledgeRenderedMessage(message, state.activeId));
   }
   function appendRealtimeMessage(message, options = {}) {
     if (!message || !message.id || !state.activeId) return;
@@ -573,6 +606,11 @@
       socket.addEventListener("open",()=>{realtimeRetry=1000;});
       socket.addEventListener("message",event=>{
         let data;try{data=JSON.parse(event.data);}catch{return;}
+        if (data.type === "message_displayed") {
+          const pending = latencyPending.get(data.clientMessageId);
+          if (pending) { clearTimeout(pending.timeout); latencyPending.delete(data.clientMessageId); recordLatency({ clientMessageId:data.clientMessageId, conversationId:data.conversationId, network:pending.network, outcome:"ack", latencyMs:Math.max(0,performance.now()-pending.tapAt), senderVisibility:pending.senderVisibility, recipientVisibility:data.visibility || "unknown" }); }
+          return;
+        }
         if(data.type!=="direct_message")return;
         // Deliver the committed message directly over the authenticated socket.
         // Render immediately; reconcile/read-mark in the background.
@@ -602,7 +640,11 @@
     sendButton.disabled=true;
     try{
       const conversationId=state.activeId;
-      const result=await request("/api/messages/conversations/"+encodeURIComponent(conversationId)+"/messages",{method:"POST",body:{body}});
+      const clientMessageId = window.crypto?.randomUUID?.() || ("lm-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+      const metric = { tapAt:performance.now(), network:latencyNetwork, senderVisibility:document.visibilityState || "visible", timeout:null };
+      metric.timeout = setTimeout(() => { if (!latencyPending.has(clientMessageId)) return; latencyPending.delete(clientMessageId); recordLatency({clientMessageId,conversationId,network:metric.network,outcome:"timeout",senderVisibility:metric.senderVisibility,recipientVisibility:"unknown",reason:"No acknowledgement within 15 seconds"}); }, 15000);
+      latencyPending.set(clientMessageId, metric); updateLatencyPanel();
+      const result=await request("/api/messages/conversations/"+encodeURIComponent(conversationId)+"/messages",{method:"POST",body:{body,clientMessageId}});
       messageField.value="";messageField.style.height="auto";updateComposerMode();
       if(state.activeId===conversationId) {
         if(result.message) appendRealtimeMessage(result.message,{forceBottom:true});
