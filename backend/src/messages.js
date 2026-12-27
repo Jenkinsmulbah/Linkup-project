@@ -6,6 +6,18 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
   const router = express.Router();
   router.use(requireAuth);
 
+  // Messaging traffic is limited per authenticated account, not per public IP.
+  // This prevents two members on the same carrier/Wi-Fi from consuming one another's allowance.
+  const messagingLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 600,
+    keyGenerator: req => req.auth.user_id,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Messaging is temporarily rate-limited for this account. Please wait briefly and try again.", code: "MESSAGING_RATE_LIMITED" }
+  });
+  router.use(messagingLimiter);
+
   const startSchema = z.object({ userId: z.string().uuid() }).strict();
   const messageSchema = z.object({ body: z.string().trim().min(1).max(4000) }).strict();
   const reportSchema = z.object({
