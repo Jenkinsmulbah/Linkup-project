@@ -149,7 +149,7 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
       [id.data, req.auth.user_id]
     );
     const result = await pool.query(
-      `SELECT m.id,m.sender_user_id,m.body,m.created_at,m.edited_at,m.deleted_at,
+      `SELECT m.id,m.sender_user_id,m.body,m.client_message_id,m.created_at,m.edited_at,m.deleted_at,
         COALESCE(mp.display_name,u.username) AS sender_name,
         a.id AS attachment_id,a.file_name AS attachment_name,a.mime_type AS attachment_type,a.size_bytes AS attachment_size
        FROM (
