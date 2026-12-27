@@ -105,7 +105,7 @@
       communities: () => { loadCommunities(); loadCommunityInvitations(); },
       discover: loadDiscover,
       "discover-projects": loadDiscoverProjects,
-      projects: loadProjects,
+      projects: () => { loadProjects(); loadProjectInbox(); },
       connections: loadConnections,
       notifications: loadNotifications,
       settings: loadSettings
@@ -282,6 +282,15 @@
           </details>
         </article>`).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
+  }
+
+
+  async function loadProjectInbox(){
+    try{
+      const [apps,invites]=await Promise.all([request("/api/workspace/my-project-applications"),request("/api/workspace/project-invitations")]);
+      $("#my-project-applications").innerHTML=apps.applications.length?apps.applications.map(a=>'<article class="project-item"><div class="project-item-top"><strong>'+escapeHtml(a.title)+'</strong><span class="project-status">'+escapeHtml(a.status)+'</span></div><div class="member-meta">Updated '+new Date(a.updated_at).toLocaleDateString()+'</div>'+(a.status==="submitted"?'<button class="btn btn-secondary btn-small" type="button" data-withdraw-application="'+escapeHtml(a.id)+'" data-project-id="'+escapeHtml(a.project_id)+'">Withdraw application</button>':"")+'</article>').join(""):'<div class="empty-state">You have not submitted any project applications.</div>';
+      $("#my-project-invitations").innerHTML=invites.invitations.length?invites.invitations.map(i=>'<article class="project-item"><strong>'+escapeHtml(i.title)+'</strong><div class="member-meta">Invited by '+escapeHtml(i.inviter_name)+' · '+escapeHtml(i.role.replace("_"," "))+'</div><div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-invitation-response="'+escapeHtml(i.id)+'" data-status="accepted">Accept</button><button class="btn btn-secondary btn-small" type="button" data-invitation-response="'+escapeHtml(i.id)+'" data-status="declined">Decline</button></div></article>').join(""):'<div class="empty-state">No pending project invitations.</div>';
+    }catch(error){$("#my-project-applications").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';}
   }
 
 
@@ -920,6 +929,10 @@
     catch(error){alertMessage(error.message,"error");await openProjectSpace(id,"projects");}
   });
   document.addEventListener("click",async event=>{
+    const withdraw=event.target.closest("[data-withdraw-application]");
+    const invitation=event.target.closest("[data-invitation-response]");
+    if(withdraw){withdraw.disabled=true;try{const result=await request("/api/workspace/projects/"+encodeURIComponent(withdraw.dataset.projectId)+"/applications/"+encodeURIComponent(withdraw.dataset.withdrawApplication),{method:"DELETE"});alertMessage(result.message,"success");await loadProjectInbox();}catch(error){alertMessage(error.message,"error");withdraw.disabled=false;}return;}
+    if(invitation){invitation.disabled=true;try{const result=await request("/api/workspace/project-invitations/"+encodeURIComponent(invitation.dataset.invitationResponse),{method:"PATCH",body:{status:invitation.dataset.status}});alertMessage(result.message,"success");await loadProjectInbox();}catch(error){alertMessage(error.message,"error");invitation.disabled=false;}return;}
     const app=event.target.closest("[data-application-review]");
     const milestone=event.target.closest("[data-milestone-done]");
     const lifecycle=event.target.closest("[data-project-lifecycle]");
