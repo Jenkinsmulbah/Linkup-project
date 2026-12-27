@@ -401,8 +401,12 @@
       const conversationId=state.activeId;
       const controls=[...composerForm.querySelectorAll("button")];controls.forEach(b=>b.disabled=true);
       status("Uploading "+file.name+"…");
-      try{await uploadAttachment(file);status("File shared.","success");if(state.activeId===conversationId)await refreshThread({forceBottom:true});await loadConversationSummaryOnly();}
-      catch(error){status(error.message,"error");}
+      try{
+        const result=await uploadAttachment(file);
+        status("File shared.","success");
+        if(state.activeId===conversationId&&result.message)appendRealtimeMessage(result.message,{forceBottom:true});
+        loadConversationSummaryOnly().catch(()=>{});
+      } catch(error){status(error.message,"error");}
       finally{controls.forEach(b=>b.disabled=false);input.value="";}
     });
   }
