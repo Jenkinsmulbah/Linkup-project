@@ -209,21 +209,26 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.post("/projects/:id/applications", asyncRoute(async(req,res)=>{
     const id=z.string().uuid().safeParse(req.params.id), parsed=applicationSchema.safeParse(req.body);
     if(!id.success||!parsed.success) return res.status(400).json({error:"Complete the application fields. Motivation must be at least 20 characters and contribution at least 10."});
-    const project=await pool.query("SELECT id,owner_user_id FROM linkup.projects WHERE id=$1 AND visibility='public' AND status='open' AND archived_at IS NULL",[id.data]);
-    if(!project.rowCount) return res.status(404).json({error:"This project is not accepting applications."});
-    if(project.rows[0].owner_user_id===req.auth.user_id) return res.status(409).json({error:"You cannot apply to your own project."});
-    const member=await pool.query("SELECT membership_status FROM linkup.project_team_members WHERE project_id=$1 AND user_id=$2",[id.data,req.auth.user_id]);
-    if(member.rows[0]?.membership_status==="active") return res.status(409).json({error:"You are already a member of this project."});
-    const existing=await pool.query("SELECT id,status FROM linkup.project_applications WHERE project_id=$1 AND applicant_user_id=$2",[id.data,req.auth.user_id]);
-    if(existing.rows[0]?.status==="submitted") return res.status(409).json({error:"You already have an application under review."});
-    const a=parsed.data;
-    const result=await pool.query(
-      "INSERT INTO linkup.project_applications(project_id,applicant_user_id,motivation,skills,experience,proposed_contribution,status) VALUES($1,$2,$3,$4,$5,$6,'submitted') ON CONFLICT(project_id,applicant_user_id) DO UPDATE SET motivation=EXCLUDED.motivation,skills=EXCLUDED.skills,experience=EXCLUDED.experience,proposed_contribution=EXCLUDED.proposed_contribution,status='submitted',reviewed_at=NULL,updated_at=now() RETURNING id,status",
-      [id.data,req.auth.user_id,a.motivation,a.skills,a.experience,a.contribution]
-    );
-    await pool.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_application','New project application','A member applied to join your project.',$3)",[project.rows[0].owner_user_id,req.auth.user_id,id.data]);
-    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:project.rows[0].owner_user_id,eventType:"workspace.project_application_submitted",req,metadata:{project_id:id.data,application_id:result.rows[0].id}});
-    res.status(201).json({application:result.rows[0],message:"Your application has been submitted."});
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const project=await client.query("SELECT id,owner_user_id FROM linkup.projects WHERE id=$1 AND visibility='public' AND status='open' AND archived_at IS NULL FOR UPDATE",[id.data]);
+      if(!project.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"This project is not accepting applications."});}
+      if(project.rows[0].owner_user_id===req.auth.user_id){await client.query("ROLLBACK");return res.status(409).json({error:"You cannot apply to your own project."});}
+      const member=await client.query("SELECT membership_status FROM linkup.project_team_members WHERE project_id=$1 AND user_id=$2 FOR UPDATE",[id.data,req.auth.user_id]);
+      if(member.rows[0]?.membership_status==="active"){await client.query("ROLLBACK");return res.status(409).json({error:"You are already a member of this project."});}
+      const existing=await client.query("SELECT id,status FROM linkup.project_applications WHERE project_id=$1 AND applicant_user_id=$2 FOR UPDATE",[id.data,req.auth.user_id]);
+      if(existing.rows[0]?.status==="submitted"){await client.query("ROLLBACK");return res.status(409).json({error:"You already have an application under review."});}
+      const a=parsed.data;
+      const result=await client.query(
+        "INSERT INTO linkup.project_applications(project_id,applicant_user_id,motivation,skills,experience,proposed_contribution,status) VALUES($1,$2,$3,$4,$5,$6,'submitted') ON CONFLICT(project_id,applicant_user_id) DO UPDATE SET motivation=EXCLUDED.motivation,skills=EXCLUDED.skills,experience=EXCLUDED.experience,proposed_contribution=EXCLUDED.proposed_contribution,status='submitted',reviewed_at=NULL,updated_at=now() RETURNING id,status",
+        [id.data,req.auth.user_id,a.motivation,a.skills,a.experience,a.contribution]
+      );
+      await client.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_application','New project application','A member applied to join your project.',$3)",[project.rows[0].owner_user_id,req.auth.user_id,id.data]);
+      await audit(client,{actorUserId:req.auth.user_id,subjectUserId:project.rows[0].owner_user_id,eventType:"workspace.project_application_submitted",req,metadata:{project_id:id.data,application_id:result.rows[0].id}});
+      await client.query("COMMIT");
+      res.status(201).json({application:result.rows[0],message:"Your application has been submitted."});
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }));
 
   router.get("/projects/:id/applications", asyncRoute(async(req,res)=>{
@@ -287,9 +292,14 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const activeMember=await pool.query("SELECT 1 FROM linkup.project_team_members WHERE project_id=$1 AND user_id=$2 AND membership_status='active'",[id.data,target.rows[0].id]);
     if(activeMember.rowCount) return res.status(409).json({error:"This member is already on the project team."});
     if(target.rows[0].id===req.auth.user_id) return res.status(400).json({error:"You cannot invite yourself."});
-    const result=await pool.query("INSERT INTO linkup.project_invitations(project_id,inviter_user_id,invitee_user_id,role,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(project_id,invitee_user_id) DO UPDATE SET inviter_user_id=EXCLUDED.inviter_user_id,role=EXCLUDED.role,status='pending',updated_at=now() RETURNING id",[id.data,req.auth.user_id,target.rows[0].id,parsed.data.role]);
-    await pool.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_invitation','Project team invitation','You have been invited to join a project team.',$3)",[target.rows[0].id,req.auth.user_id,id.data]);
-    res.status(201).json({invitationId:result.rows[0].id,message:"Invitation sent."});
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const result=await client.query("INSERT INTO linkup.project_invitations(project_id,inviter_user_id,invitee_user_id,role,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(project_id,invitee_user_id) DO UPDATE SET inviter_user_id=EXCLUDED.inviter_user_id,role=EXCLUDED.role,status='pending',updated_at=now() RETURNING id",[id.data,req.auth.user_id,target.rows[0].id,parsed.data.role]);
+      await client.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_invitation','Project team invitation','You have been invited to join a project team.',$3)",[target.rows[0].id,req.auth.user_id,id.data]);
+      await client.query("COMMIT");
+      res.status(201).json({invitationId:result.rows[0].id,message:"Invitation sent."});
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }));
 
   router.get("/project-invitations", asyncRoute(async(req,res)=>{
@@ -504,18 +514,23 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const project=await getProjectAccess(id.data,req.auth.user_id);
     if(!project) return res.status(404).json({error:"Project not found."});
     if(!project.can_access) return res.status(403).json({error:"Only approved project team members can post in this discussion."});
-    const result=await pool.query("INSERT INTO linkup.project_team_messages(project_id,sender_user_id,body) VALUES($1,$2,$3) RETURNING id,sender_user_id,body,created_at",[id.data,req.auth.user_id,parsed.data.body]);
-    await pool.query(
-      "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) SELECT tm.user_id,$2,'project_team_message','Project team message',$3,$1 FROM linkup.project_team_members tm WHERE tm.project_id=$1 AND tm.membership_status='active' AND tm.user_id<>$2 UNION ALL SELECT p.owner_user_id,$2,'project_team_message','Project team message',$3,$1 FROM linkup.projects p WHERE p.id=$1 AND p.owner_user_id<>$2",
-      [id.data,req.auth.user_id,parsed.data.body.slice(0,180)]
-    );
-    const recipients=await pool.query(
-      "SELECT owner_user_id AS user_id FROM linkup.projects WHERE id=$1 UNION SELECT user_id FROM linkup.project_team_members WHERE project_id=$1 AND membership_status='active'",
-      [id.data]
-    );
-    await pool.query("SELECT pg_notify('linkup_realtime',$1)",[JSON.stringify({type:"project_team_message",projectId:id.data,recipients:recipients.rows.map(row=>row.user_id)})]);
-    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:req.auth.user_id,eventType:"workspace.project_team_message_sent",req,metadata:{project_id:id.data,message_id:result.rows[0].id}});
-    res.status(201).json({message:result.rows[0]});
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const result=await client.query("INSERT INTO linkup.project_team_messages(project_id,sender_user_id,body) VALUES($1,$2,$3) RETURNING id,sender_user_id,body,created_at",[id.data,req.auth.user_id,parsed.data.body]);
+      await client.query(
+        "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) SELECT tm.user_id,$2,'project_team_message','Project team message',$3,$1 FROM linkup.project_team_members tm WHERE tm.project_id=$1 AND tm.membership_status='active' AND tm.user_id<>$2 UNION ALL SELECT p.owner_user_id,$2,'project_team_message','Project team message',$3,$1 FROM linkup.projects p WHERE p.id=$1 AND p.owner_user_id<>$2",
+        [id.data,req.auth.user_id,parsed.data.body.slice(0,180)]
+      );
+      const recipients=await client.query(
+        "SELECT owner_user_id AS user_id FROM linkup.projects WHERE id=$1 UNION SELECT user_id FROM linkup.project_team_members WHERE project_id=$1 AND membership_status='active'",
+        [id.data]
+      );
+      await client.query("SELECT pg_notify('linkup_realtime',$1)",[JSON.stringify({type:"project_team_message",projectId:id.data,recipients:recipients.rows.map(row=>row.user_id)})]);
+      await audit(client,{actorUserId:req.auth.user_id,subjectUserId:req.auth.user_id,eventType:"workspace.project_team_message_sent",req,metadata:{project_id:id.data,message_id:result.rows[0].id}});
+      await client.query("COMMIT");
+      res.status(201).json({message:result.rows[0]});
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }));
 
   router.patch("/projects/:id", asyncRoute(async (req, res) => {
