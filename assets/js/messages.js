@@ -132,12 +132,12 @@
   function recordLatency(item) { latencySamples.push({ ...item, recordedAt: new Date().toISOString() }); latencySamples = latencySamples.slice(-1000); saveLatencySamples(); updateLatencyPanel(); }
   function acknowledgeRenderedMessage(message, conversationId) {
     if (!message || !message.id || !message.client_message_id || message.sender_user_id === window.LINKUP_CURRENT_USER_ID || !conversationId) return;
-    requestAnimationFrame(() => requestAnimationFrame(() => request("/api/messages/conversations/" + encodeURIComponent(conversationId) + "/messages/" + encodeURIComponent(message.id) + "/displayed", { method: "POST", body: { clientMessageId: message.client_message_id, visibility: document.visibilityState || "visible" } }).catch(error => console.warn("[LINKUP latency] acknowledgement failed", error.message))));
+    requestAnimationFrame(() => requestAnimationFrame(() => request("/api/messages/conversations/" + encodeURIComponent(conversationId) + "/messages/" + encodeURIComponent(message.id) + "/displayed", { method: "POST", body: { clientMessageId: message.client_message_id, visibility: document.visibilityState || "visible", network: latencyNetwork } }).catch(error => console.warn("[LINKUP latency] acknowledgement failed", error.message))));
   }
   function initializeLatencyPanel() {
     if (!latencyTestEnabled || document.getElementById("linkup-latency-panel")) return;
     const panel = document.createElement("aside"); panel.id = "linkup-latency-panel";
-    panel.style.cssText = "position:fixed;z-index:99999;left:8px;right:8px;bottom:8px;background:#101820;color:#fff;border:1px solid #536273;border-radius:10px;padding:10px;font:12px/1.45 system-ui;box-shadow:0 4px 18px #0008";
+    panel.style.cssText = "position:fixed;z-index:99999;left:8px;right:8px;top:72px;background:#101820;color:#fff;border:1px solid #536273;border-radius:10px;padding:10px;font:12px/1.45 system-ui;box-shadow:0 4px 18px #0008";
     panel.innerHTML = '<strong>LINKUP latency test</strong><div data-latency-summary style="margin:5px 0"></div><div data-latency-network style="margin-bottom:7px"></div><button type="button" data-latency-toggle>Switch network label</button> <button type="button" data-latency-export>Export CSV</button> <button type="button" data-latency-reset>Reset</button>';
     document.body.appendChild(panel);
     panel.querySelector("[data-latency-toggle]").addEventListener("click", () => { latencyNetwork = latencyNetwork === "wifi" ? "mobile" : "wifi"; updateLatencyPanel(); });
@@ -608,7 +608,7 @@
         let data;try{data=JSON.parse(event.data);}catch{return;}
         if (data.type === "message_displayed") {
           const pending = latencyPending.get(data.clientMessageId);
-          if (pending) { clearTimeout(pending.timeout); latencyPending.delete(data.clientMessageId); recordLatency({ clientMessageId:data.clientMessageId, conversationId:data.conversationId, network:pending.network, outcome:"ack", latencyMs:Math.max(0,performance.now()-pending.tapAt), senderVisibility:pending.senderVisibility, recipientVisibility:data.visibility || "unknown" }); }
+          if (pending) { clearTimeout(pending.timeout); latencyPending.delete(data.clientMessageId); recordLatency({ clientMessageId:data.clientMessageId, conversationId:data.conversationId, network:pending.network, outcome:"ack", latencyMs:Math.max(0,performance.now()-pending.tapAt), senderVisibility:pending.senderVisibility, recipientVisibility:data.visibility || "unknown", recipientNetwork:data.network || "unknown" }); }
           return;
         }
         if(data.type!=="direct_message")return;
