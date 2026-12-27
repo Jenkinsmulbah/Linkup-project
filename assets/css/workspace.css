@@ -608,3 +608,61 @@ html:has(.workspace-body){scroll-padding-top:72px;scroll-padding-bottom:calc(82p
 
 .project-space-composer{margin:18px 0 0;align-items:center}.project-space-composer input{min-width:0}.project-space-composer .btn{width:auto;white-space:nowrap}
 @media(max-width:720px){.project-space-composer{flex-direction:row}.project-space-composer .btn{width:auto}}
+
+
+/* LINKUP Updates: compact notification cards and dark-theme controls. */
+.notification-list-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}
+.notification-list-hint{color:var(--muted);font-size:.76rem}
+.notification-list-toolbar .btn{min-height:40px;white-space:nowrap}
+.notification-list{gap:8px}
+.notification-item{position:relative;padding:12px 14px;border-radius:12px}
+.notification-item .notification-top{align-items:flex-start;gap:10px}
+.notification-heading{display:grid;gap:7px;min-width:0}
+.notification-heading h3{font-size:.82rem;line-height:1.35}
+.notification-card-tools{display:flex;align-items:center;gap:9px;flex:0 0 auto}
+.notification-time{font-size:.68rem;white-space:nowrap}
+.notification-item>p{margin:7px 0 4px;font-size:.77rem;line-height:1.45}
+.notification-actor{display:flex;align-items:center;gap:8px;min-width:0}
+.notification-avatar-link{width:34px;height:34px;flex:0 0 34px;padding:0;border:0;border-radius:50%;overflow:hidden;background:var(--surface-2);cursor:pointer}
+.notification-avatar{display:block;width:100%;height:100%;object-fit:cover}
+.notification-actor-name{min-width:0;padding:3px 0;border:0;background:transparent;color:var(--blue);font:inherit;font-size:.76rem;font-weight:750;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.notification-unread-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 17%,transparent)}
+.notification-menu{position:relative;flex:0 0 auto}
+.notification-menu>summary{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--line);border-radius:9px;color:var(--muted);font-size:1.15rem;line-height:1;list-style:none;cursor:pointer}
+.notification-menu>summary::-webkit-details-marker{display:none}
+.notification-menu-popover{position:absolute;z-index:30;top:36px;right:0;min-width:116px;padding:5px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:var(--shadow-md,0 8px 24px rgba(0,0,0,.28))}
+.notification-menu-popover button{width:100%;min-height:38px;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:var(--ink);font:inherit;font-size:.78rem;text-align:left;cursor:pointer}
+.notification-menu-popover button:hover{background:var(--surface-2);color:var(--danger,#ef7777)}
+.notification-item .notification-actions{gap:8px;margin-top:9px}
+.notification-item .notification-actions .btn{min-height:44px;min-width:96px;padding:9px 14px;font-size:.78rem}
+.notification-item .notification-read-action{display:inline-flex;align-items:center;min-height:34px;margin-top:4px;font-size:.72rem}
+.notification-result-status{margin:9px 0 0!important;color:var(--muted);font-size:.76rem!important;font-weight:700}
+.notification-item button:disabled{opacity:.55;cursor:wait}
+.notification-toast{position:fixed;z-index:1000;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));width:max-content;max-width:min(92vw,420px);padding:11px 15px;border:1px solid var(--line);border-radius:12px;background:#111d30;color:#edf3ff;box-shadow:0 12px 32px rgba(0,0,0,.38);font-size:.8rem;font-weight:650;line-height:1.4;opacity:0;transform:translate(-50%,12px);transition:opacity .18s ease,transform .18s ease;pointer-events:none}
+.notification-toast.visible{opacity:1;transform:translate(-50%,0)}
+.notification-profile-dialog{width:min(92vw,520px);max-height:min(82dvh,680px);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:0 24px 70px rgba(0,0,0,.5);overflow:auto}
+.notification-profile-dialog::backdrop{background:rgba(0,0,0,.68);backdrop-filter:blur(3px)}
+.notification-profile-dialog-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.notification-profile-close{width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--ink);font-size:1.3rem;cursor:pointer}
+#notification-profile-content{padding:18px}
+.notification-profile-identity{display:flex;align-items:center;gap:13px;margin-bottom:15px}
+.notification-profile-identity img,.notification-profile-avatar{width:54px;height:54px;flex:0 0 54px;border-radius:50%;object-fit:cover;background:var(--surface-2)}
+.notification-profile-identity h2{margin:0 0 4px;font-size:1.05rem}
+.notification-profile-identity p{margin:2px 0;color:var(--muted);font-size:.76rem}
+#notification-profile-content>p{font-size:.82rem;line-height:1.55}
+#notification-profile-content section{margin-top:16px}
+#notification-profile-content section h3{margin:0 0 7px;font-size:.76rem;text-transform:capitalize}
+@media(max-width:720px){
+ .notification-list-toolbar{align-items:flex-start}
+ .notification-list-hint{max-width:54%;font-size:.7rem;line-height:1.4}
+ .notification-list-toolbar .btn{min-height:40px;padding:8px 10px;font-size:.72rem}
+ .notification-item{padding:12px}
+ .notification-item .notification-top{gap:7px}
+ .notification-card-tools{gap:6px}
+ .notification-time{font-size:.63rem}
+ .notification-heading h3{font-size:.8rem}
+ .notification-actor-name{font-size:.72rem}
+ .notification-item .notification-actions{display:flex;gap:8px}
+ .notification-item .notification-actions .btn{flex:1;min-width:0;min-height:44px}
+ .notification-toast{bottom:calc(82px + env(safe-area-inset-bottom,0px))}
+}
