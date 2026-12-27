@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS linkup.communities (
   CONSTRAINT communities_private_visibility_check CHECK (private_visibility IN ('hidden','discoverable')),
   CONSTRAINT communities_status_check CHECK (status IN ('active','archived'))
 );
+ALTER TABLE linkup.communities ADD COLUMN IF NOT EXISTS private_visibility varchar(16) NOT NULL DEFAULT 'hidden';
+ALTER TABLE linkup.communities ADD COLUMN IF NOT EXISTS rules text NOT NULL DEFAULT '';
+
 CREATE INDEX IF NOT EXISTS communities_public_discovery_idx
   ON linkup.communities (visibility, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS communities_owner_idx
