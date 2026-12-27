@@ -191,12 +191,19 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
         [otherId, req.auth.user_id, parsed.data.body.slice(0, 180), id.data]
       );
       await client.query("UPDATE linkup.message_conversations SET updated_at=now() WHERE id=$1", [id.data]);
-      await client.query("SELECT pg_notify('linkup_realtime',$1)", [JSON.stringify({
+      const realtimeEvent = {
         type:"direct_message",
         conversationId:id.data,
         recipients:[req.auth.user_id,otherId],
         message: { ...result.rows[0], sender_name: "You" }
-      })]);
+      };
+      const realtimePayload = JSON.stringify(realtimeEvent);
+      // PostgreSQL NOTIFY payloads are limited to about 8 KB. Keep large
+      // messages deliverable; those clients will reconcile through the API.
+      const safePayload = Buffer.byteLength(realtimePayload, "utf8") <= 7500
+        ? realtimePayload
+        : JSON.stringify({ type:"direct_message", conversationId:id.data, recipients:[req.auth.user_id,otherId] });
+      await client.query("SELECT pg_notify('linkup_realtime',$1)", [safePayload]);
       await audit(client, { actorUserId: req.auth.user_id, subjectUserId: otherId, eventType: "workspace.direct_message_sent", req, metadata: { conversation_id: id.data, message_id: result.rows[0].id } });
       await client.query("COMMIT");
       sent = result.rows[0];
