@@ -42,7 +42,7 @@ function verifyCsrf(submitted) {
   if (firstSeparator <= 0 || firstSeparator === payload.length - 1) return false;
   const issuedAt = Number(payload.slice(0, firstSeparator));
   const ageMs = Date.now() - issuedAt;
-  if (!Number.isSafeInteger(issuedAt) || ageMs < -60_000 || ageMs > 2 * 60 * 60 * 1000) return false;
+  if (!Number.isSafeInteger(issuedAt) || ageMs < -60_000 || ageMs > 24 * 60 * 60 * 1000) return false;
   return safeEqual(signCsrf(payload), signature);
 }
 
