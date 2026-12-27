@@ -294,21 +294,36 @@
     $("#project-space-team").innerHTML='<div class="empty-state">Loading team…</div>';
     $("#project-space-messages").innerHTML='<div class="empty-state">Loading discussion…</div>';
     try {
-      const [team,discussion]=await Promise.all([
+      const [team,discussion,detail,milestones]=await Promise.all([
         request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/team"),
-        request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/discussion")
+        request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/discussion"),
+        request("/api/workspace/projects/"+encodeURIComponent(projectId)),
+        request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/milestones")
       ]);
       section.dataset.projectId=projectId;
-      const projectName=document.querySelector('[data-project-space-name="'+CSS.escape(projectId)+'"]')?.textContent;
-      $("#project-space-title").textContent=projectName||"Project team";
-      $("#project-space-summary").textContent="Private space for approved project team members.";
+      const project=detail.project, isOwner=team.members.some(m=>m.role==="owner"&&m.user_id===currentUser.id), canManage=isOwner||team.members.some(m=>m.role==="co_lead"&&m.user_id===currentUser.id);
+      $("#project-space-title").textContent=project.title;
+      $("#project-space-summary").textContent=project.summary||"Project team workspace.";
       $("#project-space-team-count").textContent=team.members.length+" members";
-      $("#project-space-team").innerHTML=team.members.map(m=>'<article class="project-item"><strong>'+escapeHtml(m.display_name)+'</strong><div class="member-meta">@'+escapeHtml(m.username)+' · '+escapeHtml(m.role)+'</div></article>').join("")||'<div class="empty-state">No team members yet.</div>';
-      const requests=$("#project-space-requests-wrap");
-      requests.hidden=!team.pendingRequests.length;
+      $("#project-space-objectives").innerHTML='<p><strong>Objective</strong><br>'+escapeHtml(project.objective||"Not specified.")+'</p><p><strong>Expected outcome</strong><br>'+escapeHtml(project.expected_outcome||"Not specified.")+'</p><p class="member-meta">Status: '+escapeHtml(project.status.replace("_"," "))+(project.archived_at?" · Archived":"")+'</p>';
+      $("#project-space-team").innerHTML=team.members.map(m=>'<article class="project-item"><strong>'+escapeHtml(m.display_name)+'</strong><div class="member-meta">@'+escapeHtml(m.username)+' · '+escapeHtml(m.role)+'</div>'+(isOwner&&m.role!=="owner"?'<label>Role<select data-project-role="'+escapeHtml(m.user_id)+'"><option value="member" '+(m.role==="member"?"selected":"")+'>Member</option><option value="co_lead" '+(m.role==="co_lead"?"selected":"")+'>Co-lead</option></select></label>':"")+'</article>').join("")||'<div class="empty-state">No team members yet.</div>';
+      const requests=$("#project-space-requests-wrap");requests.hidden=!team.pendingRequests.length;
       $("#project-space-requests").innerHTML=team.pendingRequests.map(m=>'<article class="project-item"><strong>'+escapeHtml(m.display_name)+'</strong><div class="member-meta">@'+escapeHtml(m.username)+'</div><div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-project-review="'+escapeHtml(m.user_id)+'" data-status="active">Approve</button><button class="btn btn-secondary btn-small" type="button" data-project-review="'+escapeHtml(m.user_id)+'" data-status="declined">Decline</button></div></article>').join("");
       $("#project-space-messages").innerHTML=discussion.messages.length?discussion.messages.map(m=>'<article class="project-item"><div class="project-item-top"><strong>'+escapeHtml(m.sender_name)+'</strong><span class="member-meta">'+new Date(m.created_at).toLocaleString()+'</span></div><p>'+escapeHtml(m.body)+'</p></article>').join(""):'<div class="empty-state">No team messages yet. Start the discussion.</div>';
       $("#project-space-message-form").dataset.projectId=projectId;
+      $("#project-milestone-form").dataset.projectId=projectId;
+      $("#project-invite-form").dataset.projectId=projectId;
+      $("#project-milestone-form").hidden=!canManage;
+      $("#project-invite-panel").hidden=!canManage;
+      $("#project-lifecycle-actions").hidden=!isOwner;
+      $("#project-applications-panel").hidden=!isOwner;
+      $("#project-ownership-panel").hidden=false;
+      $("#project-space-milestones").innerHTML=milestones.milestones.length?milestones.milestones.map(m=>'<article class="project-item"><div class="project-item-top"><strong>'+escapeHtml(m.title)+'</strong><span class="project-status">'+escapeHtml(m.status.replace("_"," "))+'</span></div><p>'+escapeHtml(m.description||"")+'</p><div class="member-meta">'+(m.due_date?"Due "+escapeHtml(new Date(m.due_date).toLocaleDateString()):"No target date")+'</div>'+(canManage?'<div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-milestone-done="'+escapeHtml(m.id)+'">Mark complete</button></div>':"")+'</article>').join(""):'<div class="empty-state">No milestones yet.</div>';
+      if(isOwner){
+        const apps=await request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/applications");
+        $("#project-space-applications").innerHTML=apps.applications.length?apps.applications.map(a=>'<article class="project-item"><div class="project-item-top"><strong>'+escapeHtml(a.applicant_name)+'</strong><span class="project-status">'+escapeHtml(a.status)+'</span></div><div class="member-meta">@'+escapeHtml(a.username)+' · '+new Date(a.created_at).toLocaleDateString()+'</div><p><strong>Motivation</strong><br>'+escapeHtml(a.motivation)+'</p><p><strong>Skills</strong><br>'+escapeHtml((a.skills||[]).join(", ")||"Not listed")+'</p><p><strong>Experience</strong><br>'+escapeHtml(a.experience||"Not provided")+'</p><p><strong>Proposed contribution</strong><br>'+escapeHtml(a.proposed_contribution)+'</p>'+(a.status==="submitted"?'<div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-application-review="'+escapeHtml(a.id)+'" data-status="accepted">Approve application</button><button class="btn btn-secondary btn-small" type="button" data-application-review="'+escapeHtml(a.id)+'" data-status="declined">Decline</button></div>':"")+'</article>').join(""):'<div class="empty-state">No applications received yet.</div>';
+      } else { $("#project-space-applications").innerHTML=""; }
+      $("#project-ownership-submit").dataset.projectId=projectId;
     } catch(error) {
       $("#project-space-team").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';
       $("#project-space-messages").innerHTML="";
