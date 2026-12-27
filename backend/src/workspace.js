@@ -19,7 +19,7 @@ const projectSchema = z.object({
   title: z.string().trim().min(1).max(120),
   summary: z.string().trim().max(240).default(""),
   description: z.string().trim().max(2000).default(""),
-  status: z.enum(["draft", "open"]).default("draft"),
+  status: z.enum(["draft", "open", "in_progress", "completed", "paused"]).default("draft"),
   visibility: z.enum(["private", "public"]).default("private"),
   skillsNeeded: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   objective: z.string().trim().max(1200).default(""),
@@ -146,7 +146,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.get("/discover/projects", asyncRoute(async (req, res) => {
     const q = String(req.query.q || "").trim().slice(0, 80);
     const result = await pool.query(
-      `SELECT p.id, p.owner_user_id, p.title, p.summary, p.description, p.status, p.skills_needed, p.created_at,
+      `SELECT p.id, p.owner_user_id, p.title, p.summary, p.description, p.objective, p.expected_outcome, p.status, p.skills_needed, p.created_at,
         mp.display_name AS owner_name, mp.headline AS owner_headline,
         (SELECT tm.membership_status FROM linkup.project_team_members tm WHERE tm.project_id=p.id AND tm.user_id=$1) AS membership_status
        FROM linkup.projects p
@@ -169,7 +169,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
       `INSERT INTO linkup.projects (owner_user_id, title, summary, description, status, visibility, skills_needed)
        VALUES ($1,$2,$3,$4,$5,$6,$7)
        RETURNING id, title, summary, description, status, visibility, skills_needed, created_at, updated_at`,
-      [req.auth.user_id, p.title, p.summary, p.description, p.status, p.visibility, p.skillsNeeded]
+      [req.auth.user_id, p.title, p.summary, p.description, p.objective, p.expectedOutcome, p.status, p.visibility, p.skillsNeeded]
     );
     await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "workspace.project_created", req, metadata: { project_id: result.rows[0].id } });
     res.status(201).json({ project: result.rows[0], message: "Project created." });
@@ -499,7 +499,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
            visibility = $5, skills_needed = $6, updated_at = now()
        WHERE id = $7 AND owner_user_id = $8
        RETURNING id, title, summary, description, status, visibility, skills_needed, created_at, updated_at`,
-      [p.title, p.summary, p.description, p.status, p.visibility, p.skillsNeeded, id.data, req.auth.user_id]
+      [p.title, p.summary, p.description, p.objective, p.expectedOutcome, p.status, p.visibility, p.skillsNeeded, id.data, req.auth.user_id]
     );
     if (!updated.rowCount) return res.status(404).json({ error: "Project not found." });
     await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "workspace.project_updated", req, metadata: { project_id: id.data } });
