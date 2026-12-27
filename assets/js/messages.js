@@ -3,7 +3,7 @@
   const apiBase = String(window.LINKUP_API_BASE_URL || "").replace(/\/$/, "");
   const $ = (s) => document.querySelector(s);
   const shell = $("#messenger-shell");
-  const state = { conversations: [], activeId: null, activeUser: null, poll: null, threadRequest: 0, searchRequest: 0, filter: "all" };
+  const state = { conversations: [], activeId: null, activeUser: null, poll: null, threadRequest: 0, searchRequest: 0, filter: "all", imageObjectUrls: [] };
   let csrfToken = "";
   let searchTimer;
 
@@ -131,7 +131,7 @@
       const attachment = attachmentUrl && attachmentType.startsWith("audio/")
         ? '<div class="message-voice-note" data-voice-player><audio preload="metadata" crossorigin="use-credentials" src="'+attachmentUrl+'?inline=1"></audio><button type="button" class="voice-play-button" data-voice-play aria-label="Play voice message">▶</button><div class="voice-player-main"><div class="voice-waveform-wrap"><div class="voice-waveform">'+voiceBars+'</div><input class="voice-seek" data-voice-seek type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek voice message"></div><span class="voice-player-time" data-voice-time>0:00</span></div><button type="button" class="voice-speed-button" data-voice-speed>1×</button></div>'
         : inlineImageUrl
-          ? '<a class="message-image-attachment" href="'+inlineImageUrl+'" target="_blank" rel="noopener noreferrer" aria-label="Open image '+escapeHtml(m.attachment_name||"shared image")+'"><img src="'+inlineImageUrl+'" alt="'+escapeHtml(m.attachment_name||"Shared image")+'" loading="lazy" decoding="async"><small>'+escapeHtml(m.attachment_name||"Image")+'</small></a>'
+          ? '<a class="message-image-attachment" href="#" data-image-open aria-label="Open image '+escapeHtml(m.attachment_name||"shared image")+'"><img data-attachment-src="'+inlineImageUrl+'" alt="'+escapeHtml(m.attachment_name||"Shared image")+'" loading="lazy" decoding="async"><small>'+escapeHtml(m.attachment_name||"Image")+'</small></a>'
           : attachmentUrl
             ? '<a class="message-attachment" href="'+attachmentUrl+'" target="_blank" rel="noopener noreferrer"><strong>'+escapeHtml(m.attachment_name||"Download attachment")+'</strong><small>'+Math.max(1,Math.round(Number(m.attachment_size||0)/1024))+' KB · Download file</small></a>'
             : '<p>'+escapeHtml(body)+'</p>';
@@ -143,8 +143,44 @@
       </article>`;
     }).join("");
     initVoicePlayers();
-    if (options.forceBottom || wasAtBottom) container.scrollTop = container.scrollHeight;
-    else container.scrollTop = previousScrollTop;
+    state.imageObjectUrls.forEach(url => URL.revokeObjectURL(url));
+    state.imageObjectUrls = [];
+    const stickToBottom = Boolean(options.forceBottom || wasAtBottom);
+    container.dataset.stickToBottom = stickToBottom ? "1" : "0";
+    if (stickToBottom) {
+      container.scrollTop = container.scrollHeight;
+      requestAnimationFrame(() => { if (container.dataset.stickToBottom === "1") container.scrollTop = container.scrollHeight; });
+    } else container.scrollTop = previousScrollTop;
+    loadInlineImages(container);
+  }
+  async function loadInlineImages(container) {
+    const images = Array.from(container.querySelectorAll("img[data-attachment-src]"));
+    await Promise.all(images.map(async img => {
+      const source = img.dataset.attachmentSrc;
+      if (!source) return;
+      try {
+        const response = await fetch(source, { credentials: "include", cache: "no-store" });
+        if (!response.ok) throw new Error("Image request failed (HTTP " + response.status + ").");
+        const blob = await response.blob();
+        if (!img.isConnected) return;
+        const objectUrl = URL.createObjectURL(blob);
+        state.imageObjectUrls.push(objectUrl);
+        img.addEventListener("load", () => {
+          URL.revokeObjectURL(objectUrl);
+          state.imageObjectUrls = state.imageObjectUrls.filter(item => item !== objectUrl);
+          if (container.dataset.stickToBottom === "1") container.scrollTop = container.scrollHeight;
+        }, { once: true });
+        img.addEventListener("error", () => {
+          URL.revokeObjectURL(objectUrl);
+          state.imageObjectUrls = state.imageObjectUrls.filter(item => item !== objectUrl);
+          img.closest(".message-image-attachment")?.classList.add("image-load-failed");
+        }, { once: true });
+        img.src = objectUrl;
+      } catch (error) {
+        img.closest(".message-image-attachment")?.classList.add("image-load-failed");
+        console.error("[LINKUP messaging] Inline image could not be loaded", error);
+      }
+    }));
   }
   async function openMemberProfile(member) {
     if (!member?.user_id) return;
@@ -165,8 +201,10 @@
     $("#active-contact-name").textContent = name;
     $("#active-contact-meta").textContent = c ? ("@" + c.username) : "";
     $("#active-contact-avatar").textContent = initials(name);
-    $("#active-contact-name").disabled = !c;
-    $("#active-contact-avatar").disabled = !c;
+    $("#active-contact-name").disabled = !c?.user_id;
+    $("#active-contact-avatar").disabled = !c?.user_id;
+    $("#active-contact-name").dataset.profileUserId = c?.user_id || "";
+    $("#active-contact-avatar").dataset.profileUserId = c?.user_id || "";
     $("#active-contact-name").setAttribute("aria-label", c ? "View " + name + "'s profile" : "No member selected");
     $("#active-contact-avatar").setAttribute("aria-label", c ? "View " + name + "'s profile" : "No member selected");
     $("#chat-block-action").textContent = c && c.is_blocked ? "Unblock member" : "Block member";
@@ -594,12 +632,16 @@
     } catch(error) { status(error.message,"error"); }
   });
   $("#member-profile-close").addEventListener("click", () => { $("#member-profile-modal").hidden = true; });
-  $("#active-contact-name").addEventListener("click", () => {
-    if (state.activeUser) openMemberProfile(state.activeUser).catch(error => status(error.message,"error"));
-  });
-  $("#active-contact-avatar").addEventListener("click", () => {
-    if (state.activeUser) openMemberProfile(state.activeUser).catch(error => status(error.message,"error"));
-  });
+  $("#chat-header").addEventListener("click", event => {
+    const trigger = event.target.closest("#active-contact-name, #active-contact-avatar");
+    if (!trigger || trigger.disabled) return;
+    event.preventDefault();
+    const userId = trigger.dataset.profileUserId;
+    const member = (state.activeUser?.user_id === userId ? state.activeUser : null)
+      || state.conversations.find(item => item.user_id === userId);
+    if (member) openMemberProfile(member).catch(error => status(error.message, "error"));
+    else status("This member's profile is not available. Reopen the conversation and try again.", "error");
+  }, true);
   $("#member-search-results").addEventListener("click", (event) => {
     const button = event.target.closest("[data-start-conversation]");
     if (button) startConversation(button.dataset.startConversation).catch(e => status(e.message,"error"));
