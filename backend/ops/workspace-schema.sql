@@ -71,12 +71,12 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE linkup.member_profiles, linkup.pro
 CREATE TABLE IF NOT EXISTS linkup.project_team_members (
   project_id uuid NOT NULL REFERENCES linkup.projects(id) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES linkup.users(id) ON DELETE CASCADE,
-  membership_status varchar(16) NOT NULL DEFAULT 'pending',
+  membership_status varchar(16) NOT NULL DEFAULT 'active',
   role varchar(16) NOT NULL DEFAULT 'member',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(project_id,user_id),
-  CONSTRAINT project_team_members_status_check CHECK (membership_status IN ('pending','active','declined')),
+  CONSTRAINT project_team_members_status_check CHECK (membership_status IN ('active','declined','superseded')),
   CONSTRAINT project_team_members_role_check CHECK (role IN ('member'))
 );
 CREATE INDEX IF NOT EXISTS project_team_members_user_idx ON linkup.project_team_members(user_id,membership_status);
