@@ -26,7 +26,7 @@ const APP_SHELL = [
   "assets/js/auth-config.js",
   "assets/js/auth-client.js",
   "assets/js/workspace-client.js",
-  "assets/js/workspace-client.js?v=20261226-25",
+  "assets/js/workspace-client.js?v=audit-fixes-1",
   "assets/js/messages.js",
   "assets/js/messages.js?v=chat-media-voice-1",
   "assets/images/favicon.svg"
