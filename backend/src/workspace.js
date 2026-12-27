@@ -520,7 +520,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
       const result=await client.query("INSERT INTO linkup.project_team_messages(project_id,sender_user_id,body) VALUES($1,$2,$3) RETURNING id,sender_user_id,body,created_at",[id.data,req.auth.user_id,parsed.data.body]);
       await client.query(
         "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) SELECT tm.user_id,$2,'project_team_message','Project team message',$3,$1 FROM linkup.project_team_members tm WHERE tm.project_id=$1 AND tm.membership_status='active' AND tm.user_id<>$2 UNION ALL SELECT p.owner_user_id,$2,'project_team_message','Project team message',$3,$1 FROM linkup.projects p WHERE p.id=$1 AND p.owner_user_id<>$2",
-        [id.data,req.auth.user_id,parsed.data.body.slice(0,180)]
+        [id.data,req.auth.user_id,"A new message was posted in your project team."]
       );
       const recipients=await client.query(
         "SELECT owner_user_id AS user_id FROM linkup.projects WHERE id=$1 UNION SELECT user_id FROM linkup.project_team_members WHERE project_id=$1 AND membership_status='active'",
@@ -682,7 +682,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
 
   router.get("/notifications", asyncRoute(async (req, res) => {
     const result = await pool.query(
-      `SELECT n.id, n.notification_type, n.title, CASE WHEN n.notification_type='project_team_message' AND NOT (EXISTS (SELECT 1 FROM linkup.projects p WHERE p.id=n.resource_id AND p.owner_user_id=$1) OR EXISTS (SELECT 1 FROM linkup.project_team_members tm WHERE tm.project_id=n.resource_id AND tm.user_id=$1 AND tm.membership_status='active')) THEN 'A project team message was sent.' ELSE n.body END AS body, n.resource_id, n.read_at, n.created_at
+      `SELECT n.id, n.notification_type, n.title, CASE WHEN n.notification_type='project_team_message' THEN 'A new message was posted in your project team.' ELSE n.body END AS body, n.resource_id, n.read_at, n.created_at
        FROM linkup.notifications n WHERE n.user_id = $1 AND n.notification_type <> 'direct_message' ORDER BY n.created_at DESC LIMIT 50`,
       [req.auth.user_id]
     );
