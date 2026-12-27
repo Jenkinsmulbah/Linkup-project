@@ -320,6 +320,18 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     res.json({message:"Team role updated."});
   }));
 
+  router.delete("/projects/:id/team/:userId", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),userId=z.string().uuid().safeParse(req.params.userId);
+    if(!id.success||!userId.success) return res.status(400).json({error:"Invalid team member."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.is_owner) return res.status(403).json({error:"Only the project owner can remove team members."});
+    const result=await pool.query("DELETE FROM linkup.project_team_members WHERE project_id=$1 AND user_id=$2 AND membership_status='active' RETURNING user_id",[id.data,userId.data]);
+    if(!result.rowCount) return res.status(404).json({error:"Active team member not found."});
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:userId.data,eventType:"workspace.project_team_member_removed",req,metadata:{project_id:id.data}});
+    res.json({message:"Team member removed."});
+  }));
+
   router.get("/projects/:id/milestones", asyncRoute(async(req,res)=>{
     const id=z.string().uuid().safeParse(req.params.id);
     if(!id.success) return res.status(400).json({error:"Invalid project."});
@@ -443,22 +455,8 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     res.json({members:result.rows,pendingRequests:pending.rows});
   }));
 
-  router.post("/projects/:id/join", asyncRoute(async(req,res) => {
-    const id=z.string().uuid().safeParse(req.params.id);
-    if(!id.success) return res.status(400).json({error:"Invalid project."});
-    const project=await pool.query("SELECT id,owner_user_id FROM linkup.projects WHERE id=$1 AND visibility='public' AND status='open'",[id.data]);
-    if(!project.rowCount) return res.status(404).json({error:"This project is not accepting team requests."});
-    if(project.rows[0].owner_user_id===req.auth.user_id) return res.status(409).json({error:"You own this project."});
-    const result=await pool.query(
-      "INSERT INTO linkup.project_team_members(project_id,user_id,membership_status) VALUES($1,$2,'pending') ON CONFLICT(project_id,user_id) DO UPDATE SET membership_status=CASE WHEN linkup.project_team_members.membership_status='declined' THEN 'pending' ELSE linkup.project_team_members.membership_status END,updated_at=CASE WHEN linkup.project_team_members.membership_status='declined' THEN now() ELSE linkup.project_team_members.updated_at END RETURNING membership_status",
-      [id.data,req.auth.user_id]
-    );
-    if(result.rows[0].membership_status==="active") return res.status(409).json({error:"You are already on this project team."});
-    if(result.rows[0].membership_status==="pending") await pool.query(
-      "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_join_request','Project team request','A member requested to join your project.',$3)",
-      [project.rows[0].owner_user_id,req.auth.user_id,id.data]
-    );
-    res.status(202).json({message:"Your request to join has been submitted.",status:result.rows[0].membership_status});
+  router.post("/projects/:id/join", asyncRoute(async(_req,res)=>{
+    res.status(410).json({error:"Direct join requests have been replaced by structured project applications."});
   }));
 
   router.patch("/projects/:id/team/:userId", asyncRoute(async(req,res) => {
