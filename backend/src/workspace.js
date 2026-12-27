@@ -692,6 +692,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   }));
 
   router.get("/notifications", asyncRoute(async (req, res) => {
+    res.set("Cache-Control", "no-store, max-age=0");
     const result = await pool.query(
       `SELECT n.id, n.notification_type, n.title, CASE WHEN n.notification_type='project_team_message' THEN 'A new message was posted in your project team.' ELSE n.body END AS body, n.resource_id, n.read_at, n.created_at,
               CASE WHEN n.notification_type = 'connection_request' THEN c.status ELSE NULL END AS connection_status
