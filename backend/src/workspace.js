@@ -353,6 +353,18 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     res.json({milestone:result.rows[0],message:"Milestone updated."});
   }));
 
+  router.patch("/projects/:id/milestones/:milestoneId/status", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),mid=z.string().uuid().safeParse(req.params.milestoneId);
+    const parsed=z.object({status:z.enum(["not_started","in_progress","completed"])}).strict().safeParse(req.body);
+    if(!id.success||!mid.success||!parsed.success) return res.status(400).json({error:"Invalid milestone status."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.can_manage) return res.status(403).json({error:"Only the owner or a co-lead can update milestones."});
+    const result=await pool.query("UPDATE linkup.project_milestones SET status=$1,updated_at=now() WHERE id=$2 AND project_id=$3 RETURNING id,status",[parsed.data.status,mid.data,id.data]);
+    if(!result.rowCount) return res.status(404).json({error:"Milestone not found."});
+    res.json({milestone:result.rows[0],message:"Milestone status updated."});
+  }));
+
   router.delete("/projects/:id/milestones/:milestoneId", asyncRoute(async(req,res)=>{
     const id=z.string().uuid().safeParse(req.params.id),mid=z.string().uuid().safeParse(req.params.milestoneId);
     if(!id.success||!mid.success) return res.status(400).json({error:"Invalid milestone."});
