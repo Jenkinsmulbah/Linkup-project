@@ -691,13 +691,39 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     res.json({ message: parsed.data.status === "accepted" ? "Connection accepted." : "Request declined." });
   }));
 
+  router.get("/members/:userId/profile", asyncRoute(async (req, res) => {
+    const userId = z.string().uuid().safeParse(req.params.userId);
+    if (!userId.success) return res.status(400).json({ error: "Invalid member." });
+    const result = await pool.query(
+      `SELECT mp.user_id, mp.display_name, mp.headline, mp.bio, mp.city, mp.country,
+              mp.skills, mp.interests, mp.goals, mp.open_to_collaborate, u.username
+       FROM linkup.member_profiles mp
+       JOIN linkup.users u ON u.id = mp.user_id
+       WHERE mp.user_id = $1 AND mp.discoverable = true AND u.status = 'active'
+       LIMIT 1`,
+      [userId.data]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: "This member profile is unavailable." });
+    res.set("Cache-Control", "no-store, max-age=0");
+    res.json({ profile: result.rows[0] });
+  }));
+
   router.get("/notifications", asyncRoute(async (req, res) => {
     res.set("Cache-Control", "no-store, max-age=0");
     const result = await pool.query(
-      `SELECT n.id, n.notification_type, n.title, CASE WHEN n.notification_type='project_team_message' THEN 'A new message was posted in your project team.' ELSE n.body END AS body, n.resource_id, n.read_at, n.created_at,
-              CASE WHEN n.notification_type = 'connection_request' THEN c.status ELSE NULL END AS connection_status
+      `SELECT n.id, n.notification_type, n.title,
+              CASE WHEN n.notification_type='project_team_message' THEN 'A new message was posted in your project team.' ELSE n.body END AS body,
+              n.resource_id, n.actor_user_id, n.read_at, n.created_at,
+              CASE WHEN n.notification_type = 'connection_request' THEN c.status ELSE NULL END AS connection_status,
+              COALESCE(actor_profile.display_name, actor_user.username, 'LINKUP member') AS actor_name,
+              actor_user.username AS actor_username,
+              CASE WHEN actor_user.email IS NOT NULL
+                THEN 'https://www.gravatar.com/avatar/' || md5(lower(trim(actor_user.email))) || '?d=identicon&s=96'
+                ELSE NULL END AS actor_avatar_url
        FROM linkup.notifications n
        LEFT JOIN linkup.connections c ON n.notification_type = 'connection_request' AND c.id = n.resource_id
+       LEFT JOIN linkup.users actor_user ON actor_user.id = n.actor_user_id
+       LEFT JOIN linkup.member_profiles actor_profile ON actor_profile.user_id = n.actor_user_id
        WHERE n.user_id = $1 AND n.notification_type <> 'direct_message'
        ORDER BY n.created_at DESC LIMIT 50`,
       [req.auth.user_id]
@@ -713,6 +739,34 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
       [id.data, req.auth.user_id]
     );
     res.json({ message: "Notification marked as read." });
+  }));
+
+  router.delete("/notifications/read", asyncRoute(async (req, res) => {
+    const result = await pool.query(
+      `DELETE FROM linkup.notifications n
+       WHERE n.user_id = $1 AND n.read_at IS NOT NULL
+         AND NOT (
+           n.notification_type = 'connection_request'
+           AND EXISTS (
+             SELECT 1 FROM linkup.connections c
+             WHERE c.id = n.resource_id AND c.status = 'pending'
+           )
+         )
+       RETURNING n.id`,
+      [req.auth.user_id]
+    );
+    res.json({ deleted: result.rowCount, message: "Read notifications cleared." });
+  }));
+
+  router.delete("/notifications/:id", asyncRoute(async (req, res) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    if (!id.success) return res.status(400).json({ error: "Invalid notification." });
+    const result = await pool.query(
+      "DELETE FROM linkup.notifications WHERE id = $1 AND user_id = $2 RETURNING id",
+      [id.data, req.auth.user_id]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: "Notification not found." });
+    res.json({ message: "Notification deleted." });
   }));
 
 
