@@ -24,17 +24,26 @@
         <span class="workspace-user" id="workspace-user-label" hidden>Member workspace</span>
         <button class="app-header-icon" type="button" id="global-search-button" aria-label="Search chats and connections" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
         <div class="app-menu-wrap">
-          <button class="app-header-icon app-menu-toggle" type="button" id="app-menu-toggle" aria-label="Open menu" aria-haspopup="true" aria-expanded="false">⋮</button>
+          <button class="app-header-icon app-menu-toggle" type="button" id="app-menu-toggle" aria-label="Open workspace navigation" title="Open workspace navigation" aria-haspopup="true" aria-expanded="false">⋮</button>
           <div class="app-menu" id="app-menu" role="menu" hidden>
             <div class="profile-completion-link">
           <span class="profile-completion-icon" aria-hidden="true">✓</span>
           <div><strong>Profile completion</strong><div class="progress-track"><span id="profile-progress-bar"></span></div><div class="progress-meta"><strong id="profile-progress-text">Profile setup</strong></div><div class="profile-checks" id="profile-checks"></div></div>
           <a href="#profile" data-go-view="profile">Edit profile</a>
         </div>
-            <button class="app-menu-item" type="button" data-view="profile" role="menuitem">My profile</button>
+            <button class="app-menu-item" type="button" data-view="home" role="menuitem">Home</button>
+            <button class="app-menu-item" type="button" data-view="discover" role="menuitem">Collaborate · Discover members</button>
+            <button class="app-menu-item" type="button" data-view="chats" role="menuitem">Chats</button>
+            <button class="app-menu-item" type="button" data-view="projects" role="menuitem">Projects</button>
+            <button class="app-menu-item" type="button" data-view="communities" role="menuitem">Communities</button>
+            <button class="app-menu-item" type="button" data-view="discussions" role="menuitem">Discussions</button>
+            <button class="app-menu-item" type="button" data-view="resources" role="menuitem">Resources</button>
+            <button class="app-menu-item" type="button" data-view="notifications" role="menuitem">Updates</button>
+            <button class="app-menu-item" type="button" data-view="announcements" role="menuitem">Announcements</button>
             <button class="app-menu-item" type="button" data-view="connections" role="menuitem">Connections</button>
-            <button class="app-menu-item" type="button" data-go-view="guides" role="menuitem">Guides &amp; Help</button>
-            <button class="app-menu-item" type="button" data-go-view="policies" role="menuitem">Policies</button>
+            <button class="app-menu-item" type="button" data-view="profile" role="menuitem">My profile</button>
+            <button class="app-menu-item" type="button" data-view="guides" role="menuitem">Guides &amp; Help</button>
+            <button class="app-menu-item" type="button" data-view="policies" role="menuitem">Policies</button>
             <button class="app-menu-item" type="button" data-view="settings" role="menuitem">Account security</button>
             <button class="app-menu-item app-theme-item" type="button" data-theme-toggle role="menuitem">Switch theme</button>
             <button class="app-menu-item app-logout-item" type="button" id="logout-button" role="menuitem">Log out</button>
