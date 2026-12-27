@@ -260,8 +260,8 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
         await client.query("INSERT INTO linkup.project_team_members(project_id,user_id,membership_status,role) VALUES($1,$2,'active','member') ON CONFLICT(project_id,user_id) DO UPDATE SET membership_status='active',role=CASE WHEN linkup.project_team_members.membership_status='active' THEN linkup.project_team_members.role ELSE EXCLUDED.role END,updated_at=now()",[id.data,updated.rows[0].applicant_user_id]);
       }
       await client.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,$3,$4,$5,$6)",[updated.rows[0].applicant_user_id,req.auth.user_id,parsed.data.status==="accepted"?"project_application_accepted":"project_application_declined",parsed.data.status==="accepted"?"Project application accepted":"Project application update",parsed.data.status==="accepted"?"Your application was accepted. You can now access the project team space.":"Your project application was declined.",id.data]);
+      await audit(client,{actorUserId:req.auth.user_id,subjectUserId:updated.rows[0].applicant_user_id,eventType:"workspace.project_application_reviewed",req,metadata:{project_id:id.data,application_id:appId.data,status:parsed.data.status}});
       await client.query("COMMIT");
-      await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:updated.rows[0].applicant_user_id,eventType:"workspace.project_application_reviewed",req,metadata:{project_id:id.data,application_id:appId.data,status:parsed.data.status}});
       res.json({message:parsed.data.status==="accepted"?"Applicant approved and added to the team.":"Application declined."});
     } catch(error){await client.query("ROLLBACK");throw error;} finally{client.release();}
   }));
