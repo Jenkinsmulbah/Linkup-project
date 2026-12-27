@@ -540,13 +540,13 @@
   async function loadNotifications() {
     const container = $("#notification-results");
     container.innerHTML = '<div class="empty-state">Loading notifications…</div>';
-    try { const data = await request("/api/workspace/notifications"); renderNotifications(data.notifications, container); }
+    try { const data = await request("/api/workspace/notifications", { cache: "no-store" }); renderNotifications(data.notifications, container); }
     catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
 
   async function loadRecentNotifications() {
     try {
-      const data = await request("/api/workspace/notifications");
+      const data = await request("/api/workspace/notifications", { cache: "no-store" });
       renderNotifications(data.notifications.slice(0, 3), $("#recent-notifications"));
     } catch (_) { $("#recent-notifications").textContent = "Recent activity is temporarily unavailable."; }
   }
