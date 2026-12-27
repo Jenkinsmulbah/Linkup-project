@@ -389,6 +389,16 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   }));
 
 
+  router.get("/projects/:id", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid project."});
+    const access=await getProjectAccess(id.data,req.auth.user_id);
+    if(!access) return res.status(404).json({error:"Project not found."});
+    if(!access.can_access) return res.status(403).json({error:"Only approved project team members can view project details."});
+    const result=await pool.query("SELECT id,owner_user_id,title,summary,description,objective,expected_outcome,status,visibility,skills_needed,archived_at,created_at,updated_at FROM linkup.projects WHERE id=$1",[id.data]);
+    res.set("Cache-Control","no-store");res.json({project:result.rows[0]});
+  }));
+
   // Project team membership and private team discussions.
   async function getProjectAccess(projectId, userId) {
     const result = await pool.query(
