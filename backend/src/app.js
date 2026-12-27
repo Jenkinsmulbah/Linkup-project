@@ -36,11 +36,15 @@ app.use("/api/messages", express.raw({ type: "application/octet-stream", limit: 
 app.use(express.json({ limit: "16kb", strict: true }));
 app.use(cookieParser());
 
+// Shared public IPs (mobile carriers, campuses and household Wi-Fi) can serve
+// many legitimate LINKUP accounts. Keep a generous edge-level safety ceiling;
+// authenticated messaging has its own per-account limit in messages.js.
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 120,
+  limit: 3000,
   standardHeaders: "draft-8",
-  legacyHeaders: false
+  legacyHeaders: false,
+  message: { error: "Too many requests from this network. Please wait briefly and try again.", code: "RATE_LIMITED" }
 });
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
