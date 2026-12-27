@@ -589,7 +589,7 @@
       const data = await request("/api/workspace/members/" + encodeURIComponent(userId) + "/profile", { cache: "no-store" });
       const p = data.profile || {};
       const name = p.display_name || p.username || "LINKUP member";
-      content.innerHTML = '<div class="notification-profile-identity"><div class="notification-profile-avatar">' + escapeHtml(window.LINKUP_AVATAR.initials(name,p.username)) + '</div><div><h2>' + escapeHtml(name) + '</h2><p>@' + escapeHtml(p.username || "") + '</p><p>' + escapeHtml([p.city,p.country].filter(Boolean).join(", ")) + '</p></div></div>' +
+      content.innerHTML = '<div class="notification-profile-identity"><img src="' + escapeHtml(p.avatar_url || "") + '" alt="" referrerpolicy="no-referrer"><div><h2>' + escapeHtml(name) + '</h2><p>@' + escapeHtml(p.username || "") + '</p><p>' + escapeHtml([p.city,p.country].filter(Boolean).join(", ")) + '</p></div></div>' +
         (p.headline ? '<p>' + escapeHtml(p.headline) + '</p>' : '') +
         (p.bio ? '<section><h3>About</h3><p>' + escapeHtml(p.bio) + '</p></section>' : '') +
         ["skills","interests","goals"].map(key => Array.isArray(p[key]) && p[key].length ? '<section><h3>' + key[0].toUpperCase() + key.slice(1) + '</h3><div class="tag-row">' + p[key].map(value => '<span>' + escapeHtml(value) + '</span>').join("") + '</div></section>' : '').join("");
@@ -597,6 +597,11 @@
       content.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + '</div>';
     }
   }
+
+  $("#notification-profile-dialog")?.addEventListener("click", event => {
+    const dialog = $("#notification-profile-dialog");
+    if (event.target.closest("[data-close-notification-profile]") || event.target === dialog) dialog.close();
+  });
 
   async function loadRecentNotifications() {
     try {
