@@ -186,10 +186,6 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
         "INSERT INTO linkup.messages(conversation_id,sender_user_id,body,client_message_id) VALUES($1,$2,$3,$4) RETURNING id,sender_user_id,body,created_at,client_message_id",
         [id.data, req.auth.user_id, parsed.data.body, parsed.data.clientMessageId || null]
       );
-      await client.query(
-        "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'direct_message','New message',$3,$4)",
-        [otherId, req.auth.user_id, parsed.data.body.slice(0, 180), id.data]
-      );
       await client.query("UPDATE linkup.message_conversations SET updated_at=now() WHERE id=$1", [id.data]);
       const realtimeEvent = {
         type:"direct_message",
@@ -265,10 +261,6 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
       const attachment=await client.query(
         "INSERT INTO linkup.message_attachments(message_id,conversation_id,uploaded_by_user_id,file_name,mime_type,size_bytes,content) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,file_name,mime_type,size_bytes",
         [message.rows[0].id,id.data,req.auth.user_id,fileName,mimeType,req.body.length,req.body]
-      );
-      await client.query(
-        "INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'direct_message','New message',$3,$4)",
-        [otherId,req.auth.user_id,"Shared a file: "+fileName,id.data]
       );
       await client.query("UPDATE linkup.message_conversations SET updated_at=now() WHERE id=$1",[id.data]);
       await audit(client,{actorUserId:req.auth.user_id,subjectUserId:otherId,eventType:"workspace.direct_message_attachment_sent",req,metadata:{conversation_id:id.data,message_id:message.rows[0].id,attachment_id:attachment.rows[0].id,size_bytes:req.body.length}});
