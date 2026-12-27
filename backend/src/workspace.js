@@ -82,6 +82,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
 
   router.post("/profile/photo", rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false }), asyncRoute(async (req, res) => {
     if (!storageConfigured()) return res.status(503).json({ error: "Profile photo storage is not configured yet." });
+    await ensureProfile(req.auth.user_id);
     if (!Buffer.isBuffer(req.body) || !req.body.length || req.body.length > 5 * 1024 * 1024) return res.status(400).json({ error: "Choose an image smaller than 5 MB." });
     const type = String(req.get("X-File-Type") || "").toLowerCase();
     const bytes = req.body;
@@ -107,6 +108,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   }));
 
   router.delete("/profile/photo", asyncRoute(async (req, res) => {
+    await ensureProfile(req.auth.user_id);
     const previous = await pool.query("UPDATE linkup.member_profiles SET profile_photo_key=NULL, profile_photo_updated_at=NULL, updated_at=now() WHERE user_id=$1 RETURNING profile_photo_key", [req.auth.user_id]);
     if (previous.rows[0]?.profile_photo_key) await deleteProfilePhoto(previous.rows[0].profile_photo_key).catch(error => console.error("Profile photo cleanup failed:", error.message));
     res.set("Cache-Control", "no-store");
