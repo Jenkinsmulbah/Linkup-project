@@ -261,6 +261,11 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     } catch(error){await client.query("ROLLBACK");throw error;} finally{client.release();}
   }));
 
+  router.get("/my-project-applications", asyncRoute(async(req,res)=>{
+    const result=await pool.query("SELECT a.id,a.project_id,a.status,a.created_at,a.updated_at,p.title FROM linkup.project_applications a JOIN linkup.projects p ON p.id=a.project_id WHERE a.applicant_user_id=$1 ORDER BY a.updated_at DESC LIMIT 100",[req.auth.user_id]);
+    res.set("Cache-Control","no-store");res.json({applications:result.rows});
+  }));
+
   router.delete("/projects/:id/applications/:applicationId", asyncRoute(async(req,res)=>{
     const id=z.string().uuid().safeParse(req.params.id),appId=z.string().uuid().safeParse(req.params.applicationId);
     if(!id.success||!appId.success) return res.status(400).json({error:"Invalid application."});
