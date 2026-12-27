@@ -431,7 +431,6 @@ app.post("/api/auth/logout", asyncRoute(async (req, res) => {
     if (result.rowCount) await audit(pool, { actorUserId: result.rows[0].user_id, subjectUserId: result.rows[0].user_id, eventType: "auth.logout", req });
   }
   clearSessionCookie(res);
-  clearCsrfCookie(res);
   res.json({ message: "Logged out." });
 }));
 
@@ -439,7 +438,6 @@ app.post("/api/auth/logout-all", requireAuth, asyncRoute(async (req, res) => {
   await pool.query("UPDATE linkup.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [req.auth.user_id]);
   await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "auth.logout_all", req });
   clearSessionCookie(res);
-  clearCsrfCookie(res);
   res.json({ message: "All sessions have been revoked." });
 }));
 
