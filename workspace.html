@@ -245,6 +245,16 @@
         <div id="my-projects" class="project-list"><div class="empty-state">Your projects will appear here.</div></div>
       </section>
 
+      <section data-workspace-view="apply-project" hidden>
+        <div class="workspace-heading"><div><button class="content-back-link" type="button" data-go-view="discover-projects">← Back to project discovery</button><span class="eyebrow">PROJECT APPLICATION</span><h1>Apply to join.</h1><p id="project-application-title">Explain what you can contribute to this project.</p></div></div>
+        <form id="project-application-form" class="workspace-panel workspace-form">
+          <label>Why do you want to join?<textarea name="motivation" minlength="20" maxlength="2000" rows="4" required></textarea></label>
+          <label>Relevant skills <span class="field-hint">Separate items with commas (maximum 20).</span><input name="skills" maxlength="1200"></label>
+          <label>Experience<textarea name="experience" maxlength="2000" rows="3"></textarea></label>
+          <label>What would you contribute?<textarea name="contribution" minlength="10" maxlength="2000" rows="4" required></textarea></label>
+          <div class="form-footer"><span class="field-hint">The project owner will review your application.</span><button class="btn btn-primary" type="submit">Submit application</button></div>
+        </form>
+      </section>
       <section data-workspace-view="project-collaboration" hidden>
         <div class="workspace-heading"><div><button class="content-back-link" id="project-space-back" type="button">← Back to projects</button><span class="eyebrow">PROJECT TEAM</span><h1 id="project-space-title">Project collaboration</h1><p id="project-space-summary">Private space for approved team members.</p></div></div>
         <div class="workspace-panel">
@@ -265,6 +275,8 @@
             <label>Project title<input name="title" maxlength="120" required placeholder="What are you building?"></label>
             <label>Short summary<input name="summary" maxlength="240" placeholder="One or two sentences about the idea"></label>
             <label class="full-field">Project description<textarea name="description" maxlength="2000" rows="4" placeholder="Purpose, problem, intended outcome and current stage"></textarea></label>
+            <label class="full-field">Project objective<textarea name="objective" maxlength="1200" rows="3" placeholder="What goal will this project address?"></textarea></label>
+            <label class="full-field">Expected outcome<textarea name="expectedOutcome" maxlength="1200" rows="3" placeholder="What should exist when the project is complete?"></textarea></label>
             <label>Visibility<select name="visibility"><option value="private">Private — only you</option><option value="public">Public — discoverable by members</option></select></label>
             <label>Initial status<select name="status"><option value="draft">Draft</option><option value="open">Open for collaborators</option></select></label>
             <label class="full-field">Skills needed <span class="field-hint">Separate items with commas (maximum 20).</span><input name="skillsNeeded" placeholder="Backend development, research, writing"></label>
