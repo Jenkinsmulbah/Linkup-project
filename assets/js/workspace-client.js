@@ -22,7 +22,14 @@
     node.textContent = message;
     node.dataset.kind = kind;
     node.hidden = false;
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const content = $(".workspace-content");
+    if (document.body.classList.contains("chat-open")) {
+      content?.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (content && getComputedStyle(content).overflowY !== "visible") {
+      content.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      node.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   async function request(path, options = {}, csrfRetry = false) {
@@ -121,7 +128,12 @@
       });
     }
 
+    // Reset both possible scroll owners: the document on mobile and the
+    // workspace panel on wider layouts. The destination section is not itself
+    // the normal scrolling container.
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    const workspaceContent = $(".workspace-content");
+    if (workspaceContent) workspaceContent.scrollTo({ top: 0, left: 0, behavior: "auto" });
     destination.scrollTop = 0;
     return true;
   }
