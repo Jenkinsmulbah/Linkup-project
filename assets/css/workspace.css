@@ -683,7 +683,7 @@ html:has(.workspace-body){scroll-padding-top:72px;scroll-padding-bottom:calc(82p
 .community-post-menu-toggle:hover,.community-post-menu-toggle:focus-visible{border-color:var(--blue);background:var(--blue-soft);outline-offset:2px}
 .community-post-menu{position:fixed;z-index:1200;display:grid;min-width:148px;max-width:min(220px,calc(100vw - 16px));overflow-y:auto;overscroll-behavior:contain;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 12px 34px rgba(0,0,0,.38)}
 .community-post-menu[hidden]{display:none!important}
-.community-post-menu [role="menuitem"]{display:flex;align-items:center;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:600 .84rem/1.25 inherit;text-align:left;white-space:nowrap;word-break:normal;overflow-wrap:normal;hyphens:none;cursor:pointer}
+.community-post-menu [role="menuitem"]{display:flex;align-items:center;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:.84rem;font-weight:600;line-height:1.25;text-align:left;white-space:nowrap;word-break:normal;overflow-wrap:normal;hyphens:none;cursor:pointer}
 .community-post-menu [role="menuitem"]:hover,.community-post-menu [role="menuitem"]:focus-visible{background:var(--surface-2);outline:2px solid var(--blue);outline-offset:-2px}
 .community-post-card-actions{display:flex;flex-wrap:nowrap;gap:8px}
 .community-post-reply{min-height:44px;white-space:nowrap;word-break:normal;overflow-wrap:normal;hyphens:none}
