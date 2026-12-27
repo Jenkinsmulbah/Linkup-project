@@ -696,7 +696,8 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     if (!userId.success) return res.status(400).json({ error: "Invalid member." });
     const result = await pool.query(
       `SELECT mp.user_id, mp.display_name, mp.headline, mp.bio, mp.city, mp.country,
-              mp.skills, mp.interests, mp.goals, mp.open_to_collaborate, u.username
+              mp.skills, mp.interests, mp.goals, mp.open_to_collaborate, u.username,
+              'https://www.gravatar.com/avatar/' || md5(lower(trim(u.email))) || '?d=identicon&s=96' AS avatar_url
        FROM linkup.member_profiles mp
        JOIN linkup.users u ON u.id = mp.user_id
        WHERE mp.user_id = $1 AND mp.discoverable = true AND u.status = 'active'
