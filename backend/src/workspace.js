@@ -511,10 +511,10 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const p = parsed.data;
     const updated = await pool.query(
       `UPDATE linkup.projects
-       SET title = $1, summary = $2, description = $3, status = $4,
-           visibility = $5, skills_needed = $6, updated_at = now()
-       WHERE id = $7 AND owner_user_id = $8
-       RETURNING id, title, summary, description, status, visibility, skills_needed, created_at, updated_at`,
+       SET title = $1, summary = $2, description = $3, objective = $4, expected_outcome = $5, status = $6,
+           visibility = $7, skills_needed = $8, updated_at = now()
+       WHERE id = $9 AND owner_user_id = $10
+       RETURNING id, title, summary, description, objective, expected_outcome, status, visibility, skills_needed, created_at, updated_at`,
       [p.title, p.summary, p.description, p.objective, p.expectedOutcome, p.status, p.visibility, p.skillsNeeded, id.data, req.auth.user_id]
     );
     if (!updated.rowCount) return res.status(404).json({ error: "Project not found." });
