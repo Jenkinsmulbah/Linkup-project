@@ -1,6 +1,8 @@
 const express = require("express");
 const { z } = require("zod");
 const { rateLimit } = require("express-rate-limit");
+const { putProfilePhoto, deleteProfilePhoto, storageConfigured } = require("./profile-storage");
+const { randomUUID } = require("crypto");
 
 const profileSchema = z.object({
   displayName: z.string().trim().min(1).max(80),
@@ -54,7 +56,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   const profileSelect = `
     SELECT mp.user_id, mp.display_name, mp.headline, mp.bio, mp.city, mp.country,
       mp.skills, mp.interests, mp.goals, mp.discoverable, mp.open_to_collaborate,
-      mp.updated_at, u.username, u.email, u.created_at AS member_since
+      mp.updated_at, mp.profile_photo_updated_at, CASE WHEN mp.profile_photo_key IS NOT NULL THEN '/api/public/people/' || mp.user_id || '/avatar?v=' || COALESCE(extract(epoch FROM mp.profile_photo_updated_at)::bigint,0) END AS profile_photo_url, u.username, u.email, u.created_at AS member_since
     FROM linkup.member_profiles mp
     JOIN linkup.users u ON u.id = mp.user_id
     WHERE mp.user_id = $1
@@ -75,6 +77,39 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     ]);
     res.set("Cache-Control", "no-store");
     res.json({ profile: profile.rows[0], stats: stats.rows[0] });
+  }));
+
+
+  router.post("/profile/photo", rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false }), asyncRoute(async (req, res) => {
+    if (!storageConfigured()) return res.status(503).json({ error: "Profile photo storage is not configured yet." });
+    if (!Buffer.isBuffer(req.body) || !req.body.length || req.body.length > 5 * 1024 * 1024) return res.status(400).json({ error: "Choose an image smaller than 5 MB." });
+    const type = String(req.get("X-File-Type") || "").toLowerCase();
+    const bytes = req.body;
+    const valid = (type === "image/jpeg" && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+      || (type === "image/png" && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))
+      || (type === "image/webp" && bytes.toString("ascii",0,4) === "RIFF" && bytes.toString("ascii",8,12) === "WEBP");
+    if (!valid) return res.status(415).json({ error: "Use a valid JPEG, PNG or WebP image." });
+    const extension = type === "image/jpeg" ? "jpg" : type === "image/png" ? "png" : "webp";
+    const key = "profile-photos/" + req.auth.user_id + "/" + randomUUID() + "." + extension;
+    const previous = await pool.query("SELECT profile_photo_key FROM linkup.member_profiles WHERE user_id=$1", [req.auth.user_id]);
+    await putProfilePhoto(key, bytes, type);
+    try {
+      await pool.query("UPDATE linkup.member_profiles SET profile_photo_key=$1, profile_photo_updated_at=now(), updated_at=now() WHERE user_id=$2", [key, req.auth.user_id]);
+    } catch (error) {
+      await deleteProfilePhoto(key).catch(() => {});
+      throw error;
+    }
+    if (previous.rows[0]?.profile_photo_key) await deleteProfilePhoto(previous.rows[0].profile_photo_key).catch(error => console.error("Old profile photo cleanup failed:", error.message));
+    const updated = await pool.query("SELECT profile_photo_updated_at FROM linkup.member_profiles WHERE user_id=$1", [req.auth.user_id]);
+    res.set("Cache-Control", "no-store");
+    res.json({ profile_photo_url: "/api/public/people/" + req.auth.user_id + "/avatar?v=" + Math.floor(new Date(updated.rows[0].profile_photo_updated_at).getTime()/1000), message: "Profile photo updated." });
+  }));
+
+  router.delete("/profile/photo", asyncRoute(async (req, res) => {
+    const previous = await pool.query("UPDATE linkup.member_profiles SET profile_photo_key=NULL, profile_photo_updated_at=NULL, updated_at=now() WHERE user_id=$1 RETURNING profile_photo_key", [req.auth.user_id]);
+    if (previous.rows[0]?.profile_photo_key) await deleteProfilePhoto(previous.rows[0].profile_photo_key).catch(error => console.error("Profile photo cleanup failed:", error.message));
+    res.set("Cache-Control", "no-store");
+    res.json({ profile_photo_url: null, message: "Profile photo removed." });
   }));
 
   router.get("/profile", asyncRoute(async (req, res) => {
@@ -695,9 +730,13 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     res.set("Cache-Control", "no-store, max-age=0");
     const result = await pool.query(
       `SELECT n.id, n.notification_type, n.title, CASE WHEN n.notification_type='project_team_message' THEN 'A new message was posted in your project team.' ELSE n.body END AS body, n.resource_id, n.read_at, n.created_at,
-              CASE WHEN n.notification_type = 'connection_request' THEN c.status ELSE NULL END AS connection_status
+              CASE WHEN n.notification_type = 'connection_request' THEN c.status ELSE NULL END AS connection_status,
+              n.actor_user_id, COALESCE(actor_mp.display_name, actor_u.username, 'LINKUP member') AS actor_name,
+              CASE WHEN actor_mp.profile_photo_key IS NOT NULL THEN '/api/public/people/' || n.actor_user_id || '/avatar?v=' || COALESCE(extract(epoch FROM actor_mp.profile_photo_updated_at)::bigint,0) END AS actor_photo_url
        FROM linkup.notifications n
        LEFT JOIN linkup.connections c ON n.notification_type = 'connection_request' AND c.id = n.resource_id
+        LEFT JOIN linkup.users actor_u ON actor_u.id=n.actor_user_id
+        LEFT JOIN linkup.member_profiles actor_mp ON actor_mp.user_id=n.actor_user_id
        WHERE n.user_id = $1 AND n.notification_type <> 'direct_message'
        ORDER BY n.created_at DESC LIMIT 50`,
       [req.auth.user_id]
