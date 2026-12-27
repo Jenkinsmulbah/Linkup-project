@@ -525,15 +525,50 @@
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
 
+  let notificationToastTimer = null;
+  function showNotificationToast(message) {
+    const toast = $("#notification-toast");
+    if (!toast) return;
+    toast.textContent = message;
+    toast.hidden = false;
+    toast.classList.add("visible");
+    clearTimeout(notificationToastTimer);
+    notificationToastTimer = window.setTimeout(() => {
+      toast.classList.remove("visible");
+      window.setTimeout(() => { toast.hidden = true; }, 180);
+    }, 4000);
+  }
+
+  function formatNotificationTime(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    const now = new Date();
+    const sameDay = date.toDateString() === now.toDateString();
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const sameYesterday = date.toDateString() === yesterday.toDateString();
+    const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    if (sameDay) return "Today, " + time;
+    if (sameYesterday) return "Yesterday, " + time;
+    return date.toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" }) + ", " + time;
+  }
+
   function renderNotifications(rows, target) {
     if (!rows.length) { target.innerHTML = '<div class="empty-state">No notifications yet. Updates will appear here when people connect with you.</div>'; return; }
     target.innerHTML = rows.map(n => {
-      const requestActions = n.notification_type === "connection_request" && n.resource_id && n.connection_status === "pending"
-        ? '<div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="accepted" data-notification-id="' + escapeHtml(n.id) + '">Accept request</button><button class="btn btn-secondary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="declined" data-notification-id="' + escapeHtml(n.id) + '">Decline</button></div>'
-        : n.notification_type === "connection_request"
-          ? '<span class="notification-time">' + (n.connection_status === "accepted" ? "Connection accepted" : n.connection_status === "declined" ? "Request declined" : "Request no longer available") + '</span>'
-          : "";
-      return '<article class="notification-item ' + (!n.read_at ? "unread" : "") + '"><div class="notification-top"><h3>' + escapeHtml(n.title) + '</h3><span class="notification-time">' + new Date(n.created_at).toLocaleString() + '</span></div><p>' + escapeHtml(n.body) + '</p>' + requestActions + (!n.read_at ? '<button class="text-link" type="button" data-read-notification="' + n.id + '">Mark as read</button>' : '<span class="notification-time">Read</span>') + '</article>';
+      const actorName = n.actor_name || "LINKUP member";
+      const actor = n.actor_user_id ? '<div class="notification-actor"><button class="notification-avatar-link" type="button" data-notification-profile="' + escapeHtml(n.actor_user_id) + '" aria-label="View ' + escapeHtml(actorName) + ' profile"><img class="notification-avatar" src="' + escapeHtml(n.actor_avatar_url || "") + '" alt="" loading="lazy" referrerpolicy="no-referrer"></button><button class="notification-actor-name" type="button" data-notification-profile="' + escapeHtml(n.actor_user_id) + '">' + escapeHtml(actorName) + '</button></div>' : "";
+      let requestActions = "";
+      if (n.notification_type === "connection_request" && n.resource_id && n.connection_status === "pending") {
+        requestActions = '<div class="card-actions notification-actions"><button class="btn btn-primary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="accepted" data-notification-id="' + escapeHtml(n.id) + '">Accept</button><button class="btn btn-secondary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="declined" data-notification-id="' + escapeHtml(n.id) + '">Decline</button></div>';
+      } else if (n.notification_type === "connection_request") {
+        const statusText = n.connection_status === "accepted" ? "You're now connected with " + actorName
+          : n.connection_status === "declined" ? "Request declined" : "Request no longer available";
+        requestActions = '<p class="notification-result-status">' + escapeHtml(statusText) + '</p>';
+      }
+      const unread = !n.read_at;
+      const menu = '<details class="notification-menu"><summary aria-label="Notification options" title="Notification options">⋮</summary><div class="notification-menu-popover"><button type="button" data-delete-notification="' + escapeHtml(n.id) + '">Delete</button></div></details>';
+      return '<article class="notification-item ' + (unread ? "unread" : "") + '" data-notification-card="' + escapeHtml(n.id) + '"><div class="notification-top"><div class="notification-heading"><h3>' + escapeHtml(n.title) + '</h3>' + actor + '</div><div class="notification-card-tools"><span class="notification-time">' + escapeHtml(formatNotificationTime(n.created_at)) + '</span>' + (unread ? '<span class="notification-unread-dot" role="img" aria-label="Unread"></span>' : "") + menu + '</div></div><p>' + escapeHtml(n.body) + '</p>' + requestActions + (unread ? '<button class="text-link notification-read-action" type="button" data-read-notification="' + escapeHtml(n.id) + '">Mark as read</button>' : "") + '</article>';
     }).join("");
   }
 
@@ -542,6 +577,25 @@
     container.innerHTML = '<div class="empty-state">Loading notifications…</div>';
     try { const data = await request("/api/workspace/notifications", { cache: "no-store" }); renderNotifications(data.notifications, container); }
     catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
+  }
+
+  async function loadNotificationProfile(userId) {
+    const dialog = $("#notification-profile-dialog");
+    const content = $("#notification-profile-content");
+    if (!dialog || !content) return;
+    content.innerHTML = '<div class="empty-state">Loading member profile…</div>';
+    if (!dialog.open) dialog.showModal();
+    try {
+      const data = await request("/api/workspace/members/" + encodeURIComponent(userId) + "/profile", { cache: "no-store" });
+      const p = data.profile || {};
+      const name = p.display_name || p.username || "LINKUP member";
+      content.innerHTML = '<div class="notification-profile-identity"><div class="notification-profile-avatar">' + escapeHtml(window.LINKUP_AVATAR.initials(name,p.username)) + '</div><div><h2>' + escapeHtml(name) + '</h2><p>@' + escapeHtml(p.username || "") + '</p><p>' + escapeHtml([p.city,p.country].filter(Boolean).join(", ")) + '</p></div></div>' +
+        (p.headline ? '<p>' + escapeHtml(p.headline) + '</p>' : '') +
+        (p.bio ? '<section><h3>About</h3><p>' + escapeHtml(p.bio) + '</p></section>' : '') +
+        ["skills","interests","goals"].map(key => Array.isArray(p[key]) && p[key].length ? '<section><h3>' + key[0].toUpperCase() + key.slice(1) + '</h3><div class="tag-row">' + p[key].map(value => '<span>' + escapeHtml(value) + '</span>').join("") + '</div></section>' : '').join("");
+    } catch (error) {
+      content.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + '</div>';
+    }
   }
 
   async function loadRecentNotifications() {
@@ -1074,6 +1128,9 @@
     const read = event.target.closest("[data-read-notification]");
     const removeProject = event.target.closest("[data-project-delete]");
     const notificationRespond = event.target.closest("[data-notification-respond]");
+    const notificationDelete = event.target.closest("[data-delete-notification]");
+    const clearReadNotifications = event.target.closest("[data-clear-read-notifications]");
+    const notificationProfile = event.target.closest("[data-notification-profile]");
     try {
       if (communityPageButton) {
         await loadCommunities($("#workspace-community-search").elements.q.value, Number(communityPageButton.dataset.communityPage));
@@ -1181,22 +1238,51 @@
         await refreshMessageBadge();
         await refreshOverview();
       } else if (notificationRespond) {
-        notificationRespond.disabled = true;
+        const card = notificationRespond.closest(".notification-item");
+        const actionButtons = card ? card.querySelectorAll("[data-notification-respond]") : [notificationRespond];
+        actionButtons.forEach(button => { button.disabled = true; button.setAttribute("aria-busy", "true"); });
         const notificationId = notificationRespond.dataset.notificationId;
-        const result = await request("/api/workspace/connections/" + encodeURIComponent(notificationRespond.dataset.notificationRespond) + "/respond", {
-          method: "POST", body: { status: notificationRespond.dataset.status }
-        });
-        await request("/api/workspace/notifications/" + encodeURIComponent(notificationId) + "/read", { method: "POST", body: {} });
-        alertMessage(result.message, "success");
+        const actorName = card?.querySelector(".notification-actor-name")?.textContent || "this member";
+        try {
+          const result = await request("/api/workspace/connections/" + encodeURIComponent(notificationRespond.dataset.notificationRespond) + "/respond", {
+            method: "POST", body: { status: notificationRespond.dataset.status }
+          });
+          if (notificationId) await request("/api/workspace/notifications/" + encodeURIComponent(notificationId) + "/read", { method: "POST", body: {} });
+          showNotificationToast(notificationRespond.dataset.status === "accepted" ? "You're now connected with " + actorName + "." : "Request declined.");
+          await loadNotifications();
+          await loadRecentNotifications();
+          await loadConnections();
+          await loadDiscover($("#discover-form").elements.q.value);
+          await refreshMessageBadge();
+          await refreshOverview();
+        } catch (error) {
+          actionButtons.forEach(button => { button.disabled = false; button.removeAttribute("aria-busy"); });
+          throw error;
+        }
+      } else if (notificationProfile) {
+        await loadNotificationProfile(notificationProfile.dataset.notificationProfile);
+      } else if (notificationDelete) {
+        const notificationId = notificationDelete.dataset.deleteNotification;
+        await request("/api/workspace/notifications/" + encodeURIComponent(notificationId), { method: "DELETE" });
         await loadNotifications();
-        await loadConnections();
-        await loadDiscover($("#discover-form").elements.q.value);
-        await refreshMessageBadge();
+        await loadRecentNotifications();
         await refreshOverview();
+        showNotificationToast("Notification deleted.");
+      } else if (clearReadNotifications) {
+        if (!window.confirm("Clear all read notifications? Unread notifications and unanswered connection requests will remain.")) return;
+        clearReadNotifications.disabled = true;
+        try {
+          const result = await request("/api/workspace/notifications/read", { method: "DELETE" });
+          await loadNotifications();
+          await loadRecentNotifications();
+          await refreshOverview();
+          showNotificationToast((result.deleted || 0) + " read notifications cleared.");
+        } finally { clearReadNotifications.disabled = false; }
       } else if (read) {
         read.disabled = true;
         await request("/api/workspace/notifications/" + encodeURIComponent(read.dataset.readNotification) + "/read", { method: "POST", body: {} });
         await loadNotifications();
+        await loadRecentNotifications();
         await refreshOverview();
       }
     } catch (error) { alertMessage(error.message, "error"); }
