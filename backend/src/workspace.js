@@ -56,7 +56,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   const profileSelect = `
     SELECT mp.user_id, mp.display_name, mp.headline, mp.bio, mp.city, mp.country,
       mp.skills, mp.interests, mp.goals, mp.discoverable, mp.open_to_collaborate,
-      mp.updated_at, mp.profile_photo_updated_at, CASE WHEN mp.profile_photo_key IS NOT NULL AND mp.discoverable THEN '/api/public/people/' || mp.user_id || '/avatar?v=' || COALESCE(extract(epoch FROM mp.profile_photo_updated_at)::bigint,0) END AS profile_photo_url, u.username, u.email, u.created_at AS member_since
+      mp.updated_at, mp.profile_photo_updated_at, (mp.profile_photo_key IS NOT NULL) AS has_profile_photo, CASE WHEN mp.profile_photo_key IS NOT NULL AND mp.discoverable THEN '/api/public/people/' || mp.user_id || '/avatar?v=' || COALESCE(extract(epoch FROM mp.profile_photo_updated_at)::bigint,0) END AS profile_photo_url, u.username, u.email, u.created_at AS member_since
     FROM linkup.member_profiles mp
     JOIN linkup.users u ON u.id = mp.user_id
     WHERE mp.user_id = $1
@@ -103,14 +103,14 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const updated = await pool.query("SELECT profile_photo_updated_at,discoverable FROM linkup.member_profiles WHERE user_id=$1", [req.auth.user_id]);
     const photoUrl = updated.rows[0].discoverable ? "/api/public/people/" + req.auth.user_id + "/avatar?v=" + Math.floor(new Date(updated.rows[0].profile_photo_updated_at).getTime()/1000) : null;
     res.set("Cache-Control", "no-store");
-    res.json({ profile_photo_url: photoUrl, message: "Profile photo updated." });
+    res.json({ profile_photo_url: photoUrl, has_profile_photo: true, message: "Profile photo updated." });
   }));
 
   router.delete("/profile/photo", asyncRoute(async (req, res) => {
     const previous = await pool.query("UPDATE linkup.member_profiles SET profile_photo_key=NULL, profile_photo_updated_at=NULL, updated_at=now() WHERE user_id=$1 RETURNING profile_photo_key", [req.auth.user_id]);
     if (previous.rows[0]?.profile_photo_key) await deleteProfilePhoto(previous.rows[0].profile_photo_key).catch(error => console.error("Profile photo cleanup failed:", error.message));
     res.set("Cache-Control", "no-store");
-    res.json({ profile_photo_url: null, message: "Profile photo removed." });
+    res.json({ profile_photo_url: null, has_profile_photo: false, message: "Profile photo removed." });
   }));
 
   router.get("/profile", asyncRoute(async (req, res) => {
@@ -135,7 +135,8 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
         discoverable = EXCLUDED.discoverable, open_to_collaborate = EXCLUDED.open_to_collaborate,
         updated_at = now()
        RETURNING user_id, display_name, headline, bio, city, country, skills, interests, goals,
-        discoverable, open_to_collaborate, updated_at`,
+        discoverable, open_to_collaborate, updated_at, (profile_photo_key IS NOT NULL) AS has_profile_photo,
+        profile_photo_updated_at, CASE WHEN profile_photo_key IS NOT NULL AND discoverable THEN '/api/public/people/' || user_id || '/avatar?v=' || COALESCE(extract(epoch FROM profile_photo_updated_at)::bigint,0) END AS profile_photo_url`,
       [req.auth.user_id, p.displayName, p.headline, p.bio, p.city, p.country, p.skills, p.interests, p.goals, p.discoverable, p.openToCollaborate]
     );
     await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "workspace.profile_updated", req });
