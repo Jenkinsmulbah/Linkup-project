@@ -237,7 +237,7 @@
       container.innerHTML = people.map(person => {
         const location = [person.city, person.country].filter(Boolean).join(", ");
         const tags = [...(person.skills || []), ...(person.interests || [])].slice(0, 7);
-        return '<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials" aria-hidden="true">' + escapeHtml(window.LINKUP_AVATAR.initials(person.display_name,person.username)) + '</div><div><h3>' + escapeHtml(person.display_name) + '</h3><div class="member-meta">@' + escapeHtml(person.username) + (location ? " · " + escapeHtml(location) : "") + '</div></div></div><p>' + escapeHtml(person.headline || "LINKUP member") + '</p><p>' + escapeHtml(person.bio || "This member has not added an introduction yet.") + '</p><div class="tag-row">' + tags.map(t => "<span>" + escapeHtml(t) + "</span>").join("") + '</div><div class="card-actions">' + (person.connection_status === "accepted" ? '<a class="btn btn-secondary btn-small" href="messages.html">Connected · Message</a>' : person.connection_status === "pending" && person.connection_requester_id === currentUser.id ? '<span class="project-status">Request sent</span>' : person.connection_status === "pending" ? '<button class="btn btn-primary btn-small" data-respond="' + escapeHtml(person.connection_id) + '" data-status="accepted">Accept request</button>' : (person.open_to_collaborate ? '<button class="btn btn-primary btn-small" data-connect="' + escapeHtml(person.user_id) + '">Connect</button>' : '<span class="member-meta">Not currently open to collaboration</span>')) + '</div></article>';
+        return '<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials" aria-hidden="true">' + escapeHtml(window.LINKUP_AVATAR.initials(person.display_name,person.username)) + '</div><div><h3>' + escapeHtml(person.display_name) + '</h3><div class="member-meta">@' + escapeHtml(person.username) + (location ? " · " + escapeHtml(location) : "") + '</div></div></div><p>' + escapeHtml(person.headline || "LINKUP member") + '</p><p>' + escapeHtml(person.bio || "This member has not added an introduction yet.") + '</p><div class="tag-row">' + tags.map(t => "<span>" + escapeHtml(t) + "</span>").join("") + '</div><div class="card-actions">' + (person.connection_status === "accepted" ? '<button class="btn btn-secondary btn-small" type="button" data-message-member="' + escapeHtml(person.user_id) + '">Message</button>' : person.connection_status === "pending" && person.connection_requester_id === currentUser.id ? '<span class="project-status">Request sent</span>' : person.connection_status === "pending" ? '<button class="btn btn-primary btn-small" data-respond="' + escapeHtml(person.connection_id) + '" data-status="accepted">Accept request</button>' : (person.open_to_collaborate ? '<button class="btn btn-primary btn-small" data-connect="' + escapeHtml(person.user_id) + '">Connect</button>' : '<span class="member-meta">Not currently open to collaboration</span>')) + '</div></article>';
       }).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
@@ -520,7 +520,7 @@
       container.innerHTML = data.connections.map(c => {
         const incoming = c.status === "pending" && c.addressee_user_id === currentUser.id;
         const outgoing = c.status === "pending" && c.requester_user_id === currentUser.id;
-        return '<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials" aria-hidden="true">' + escapeHtml(window.LINKUP_AVATAR.initials(c.display_name,c.username)) + '</div><div><h3>' + escapeHtml(c.display_name) + '</h3><div class="member-meta">@' + escapeHtml(c.username) + '</div></div></div><p>' + escapeHtml(c.headline || "LINKUP member") + '</p><div class="card-actions">' + (incoming ? '<button class="btn btn-primary btn-small" data-respond="' + c.id + '" data-status="accepted">Accept</button><button class="btn btn-secondary btn-small" data-respond="' + c.id + '" data-status="declined">Decline</button>' : c.status === "accepted" ? '<a class="btn btn-secondary btn-small" href="messages.html">Connected · Message</a>' : '<span class="project-status">' + (outgoing ? "Request sent" : escapeHtml(c.status)) + '</span>') + '</div></article>';
+        return '<article class="member-card"><div class="member-card-heading"><div class="avatar avatar-initials" aria-hidden="true">' + escapeHtml(window.LINKUP_AVATAR.initials(c.display_name,c.username)) + '</div><div><h3>' + escapeHtml(c.display_name) + '</h3><div class="member-meta">@' + escapeHtml(c.username) + '</div></div></div><p>' + escapeHtml(c.headline || "LINKUP member") + '</p><div class="card-actions">' + (incoming ? '<button class="btn btn-primary btn-small" data-respond="' + c.id + '" data-status="accepted">Accept</button><button class="btn btn-secondary btn-small" data-respond="' + c.id + '" data-status="declined">Decline</button>' : c.status === "accepted" ? '<button class="btn btn-secondary btn-small" type="button" data-message-member="' + escapeHtml(c.user_id) + '">Message</button>' : '<span class="project-status">' + (outgoing ? "Request sent" : escapeHtml(c.status)) + '</span>') + '</div></article>';
       }).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
@@ -638,6 +638,19 @@
 
     const memberProfileLink=target.closest("[data-member-profile-link]");
     if(memberProfileLink){event.preventDefault();openCommunityMemberProfile(memberProfileLink.dataset.memberId);return;}
+
+    const messageMember=target.closest("[data-message-member]");
+    if(messageMember){
+      event.preventDefault();
+      const userId=messageMember.dataset.messageMember;
+      switchView("chats");
+      if(typeof window.LINKUP_START_CONVERSATION!=="function"){
+        alertMessage("Messaging is still initializing. Please try again.", "error");
+        return;
+      }
+      window.LINKUP_START_CONVERSATION(userId).catch(error=>alertMessage(error.message||"Could not open this conversation.", "error"));
+      return;
+    }
 
     const appMenu = $("#app-menu");
     const appMenuToggle = $("#app-menu-toggle");
