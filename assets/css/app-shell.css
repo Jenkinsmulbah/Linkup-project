@@ -416,3 +416,47 @@ body.chat-open .message-compose{
   color:var(--muted);
   font-size:.75rem;
 }
+
+
+/* Mobile dashboard pages use the document as the single vertical scroller.
+   The open conversation keeps its isolated message-thread scrolling model. */
+@media (max-width:760px) {
+  .workspace-body {
+    overflow-x:clip;
+    overflow-y:visible;
+  }
+  body:not(.chat-open) .workspace-shell {
+    height:auto !important;
+    min-height:calc(100dvh - var(--header,66px) - var(--app-tabs-height,64px) - env(safe-area-inset-bottom));
+    overflow:visible !important;
+  }
+  body:not(.chat-open) .workspace-content:not(.chat-workspace) {
+    height:auto !important;
+    min-height:0 !important;
+    overflow:visible !important;
+    overscroll-behavior:auto;
+    padding-bottom:calc(var(--app-tabs-height,64px) + 30px + env(safe-area-inset-bottom)) !important;
+  }
+  /* Community rooms also join the page flow on phones instead of trapping
+     touch scrolling inside a fixed-height panel or member list. */
+  body:not(.chat-open) #community-room.community-room {
+    height:auto !important;
+    max-height:none !important;
+    min-height:0 !important;
+    overflow:visible !important;
+  }
+  body:not(.chat-open) .community-room-layout {
+    flex:initial !important;
+    min-height:0 !important;
+    overflow:visible !important;
+  }
+  body:not(.chat-open) .community-discussion-column,
+  body:not(.chat-open) .community-members-column {
+    max-height:none !important;
+    overflow:visible !important;
+  }
+  body:not(.chat-open) .community-member-list {
+    max-height:none !important;
+    overflow:visible !important;
+  }
+}
