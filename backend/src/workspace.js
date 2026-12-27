@@ -1160,7 +1160,9 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
         await client.query(
           `INSERT INTO linkup.community_members(community_id,user_id,role,membership_status)
            VALUES($1,$2,'member','active')
-           ON CONFLICT(community_id,user_id) DO UPDATE SET membership_status='active',joined_at=COALESCE(linkup.community_members.joined_at,now())`,
+           ON CONFLICT(community_id,user_id) DO UPDATE SET
+             role=CASE WHEN linkup.community_members.membership_status='removed' THEN 'member' ELSE linkup.community_members.role END,
+             membership_status='active',joined_at=CASE WHEN linkup.community_members.membership_status='removed' THEN now() ELSE COALESCE(linkup.community_members.joined_at,now()) END`,
           [invitation.rows[0].community_id,req.auth.user_id]);
       }
       await client.query("UPDATE linkup.community_invitations SET status=$1,responded_at=now() WHERE id=$2",
