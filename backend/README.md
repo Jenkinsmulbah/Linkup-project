@@ -46,7 +46,7 @@ Before connecting Railway, create a restricted application role rather than usin
 - `CSRF_SECRET`, `SESSION_PEPPER`
 - `RESEND_API_KEY`, `MAIL_FROM`
 
-Registration and password-reset email fail closed when Resend is not configured. Store all secrets in Railway environment variables, never in source control.
+Account registration grants immediate access and does not depend on email verification. When the mail provider is configured, LINKUP sends a verification link after signup; delivery failure does not block account creation. Members can request another verification link while their account remains unverified. Password-reset delivery is unavailable until the mail provider is configured. Store all secrets in Railway environment variables, never in source control.
 
 ## Browser security model
 

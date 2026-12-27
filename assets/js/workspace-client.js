@@ -25,7 +25,7 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function request(path, options = {}) {
+  async function request(path, options = {}, csrfRetry = false) {
     if (!API) throw new Error("The LINKUP API address is not configured.");
     const method = (options.method || "GET").toUpperCase();
     const headers = { Accept: "application/json", ...(options.headers || {}) };
@@ -44,6 +44,10 @@
       body: options.body ? JSON.stringify(options.body) : undefined
     });
     const data = await response.json().catch(() => ({}));
+    if (response.status === 403 && data.code === "CSRF_EXPIRED" && method !== "GET" && !csrfRetry) {
+      csrfToken = "";
+      return request(path, options, true);
+    }
     if (response.status === 401) {
       window.location.replace("login.html?next=workspace");
       throw new Error("Your session has expired. Please sign in again.");
@@ -277,7 +281,7 @@
               <label>Skills needed<input name="skillsNeeded" value="${escapeHtml((p.skills_needed || []).join(", "))}" placeholder="Separate with commas"></label>
               <div class="form-grid">
                 <label>Visibility<select name="visibility"><option value="private" ${p.visibility === "private" ? "selected" : ""}>Private</option><option value="public" ${p.visibility === "public" ? "selected" : ""}>Public</option></select></label>
-                <label>Status<select name="status"><option value="draft" ${p.status === "draft" ? "selected" : ""}>Draft</option><option value="open" ${p.status === "open" ? "selected" : ""}>Open for collaborators</option></select></label>
+                <label>Status<select name="status"><option value="draft" ${p.status === "draft" ? "selected" : ""}>Draft</option><option value="open" ${p.status === "open" ? "selected" : ""}>Open for collaborators</option><option value="in_progress" ${p.status === "in_progress" ? "selected" : ""}>In progress</option><option value="paused" ${p.status === "paused" ? "selected" : ""}>Paused</option><option value="completed" ${p.status === "completed" ? "selected" : ""}>Completed</option></select></label>
               </div>
               <div class="card-actions"><button class="btn btn-primary btn-small" type="submit">Save changes</button><button class="btn btn-secondary btn-small" type="button" data-project-delete="${escapeHtml(p.id)}">Delete project</button></div>
             </form>
@@ -907,17 +911,17 @@
     }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
-  $("#project-milestone-form").addEventListener("submit",async event=>{
+  $("#project-milestone-form")?.addEventListener("submit",async event=>{
     event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
     try{const id=form.dataset.projectId;await request("/api/workspace/projects/"+encodeURIComponent(id)+"/milestones",{method:"POST",body:{title:form.elements.title.value,description:form.elements.description.value,dueDate:form.elements.dueDate.value||null,status:"not_started"}});form.reset();await openProjectSpace(id,document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects");alertMessage("Milestone added.","success");}
     catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
-  $("#project-invite-form").addEventListener("submit",async event=>{
+  $("#project-invite-form")?.addEventListener("submit",async event=>{
     event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
     try{const id=form.dataset.projectId;const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/invitations",{method:"POST",body:{username:form.elements.username.value,role:form.elements.role.value}});alertMessage(result.message,"success");form.reset();}
     catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
-  $("#project-ownership-submit").addEventListener("click",async event=>{
+  $("#project-ownership-submit")?.addEventListener("click",async event=>{
     const button=event.currentTarget,id=button.dataset.projectId;
     if(!$("#project-ownership-accept").checked){alertMessage("Confirm that you have read the ownership notice first.","error");return;}
     button.disabled=true;
@@ -946,14 +950,14 @@
     if(milestone){milestone.disabled=true;try{await request("/api/workspace/projects/"+encodeURIComponent(id)+"/milestones/"+encodeURIComponent(milestone.dataset.milestoneDone)+"/status",{method:"PATCH",body:{status:"completed"}});await openProjectSpace(id,"projects");alertMessage("Milestone completed.","success");}catch(error){alertMessage(error.message,"error");milestone.disabled=false;}return;}
     if(lifecycle||archive){const status=lifecycle?lifecycle.dataset.projectLifecycle:"completed",archived=Boolean(archive);try{const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/lifecycle",{method:"PATCH",body:{status,archived}});alertMessage(result.message,"success");await openProjectSpace(id,"projects");}catch(error){alertMessage(error.message,"error");}return;}
   });
-  $("#project-space-back").addEventListener("click",()=>switchView(document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects"));
-  $("#project-space-message-form").addEventListener("submit",async event=>{
+  $("#project-space-back")?.addEventListener("click",()=>switchView(document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects"));
+  $("#project-space-message-form")?.addEventListener("submit",async event=>{
     event.preventDefault();const form=event.currentTarget,button=form.querySelector("button");button.disabled=true;
     try{const result=await request("/api/workspace/projects/"+encodeURIComponent(form.dataset.projectId)+"/discussion",{method:"POST",body:{body:form.elements.body.value}});form.reset();alertMessage("Message sent.","success");await openProjectSpace(form.dataset.projectId,document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects");}
     catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
-  $("#project-application-form").addEventListener("submit",async event=>{
+  $("#project-application-form")?.addEventListener("submit",async event=>{
     event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
     try{
       const result=await request("/api/workspace/projects/"+encodeURIComponent(form.dataset.projectId)+"/applications",{method:"POST",body:{
@@ -964,7 +968,7 @@
     }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
-  $("#project-form").addEventListener("submit", async event => {
+  $("#project-form")?.addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const button = form.querySelector('button[type="submit"]');

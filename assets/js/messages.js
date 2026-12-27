@@ -20,7 +20,7 @@
     el.dataset.kind = kind;
     el.hidden = !message;
   }
-  async function request(path, options = {}) {
+  async function request(path, options = {}, csrfRetry = false) {
     if (!apiBase) throw new Error("Messaging API is not configured.");
     const method = (options.method || "GET").toUpperCase();
     const requestId = (window.crypto?.randomUUID?.() || ("linkup-" + Date.now() + "-" + Math.random().toString(16).slice(2)));
@@ -50,6 +50,10 @@
     let data = {};
     try { data = raw ? JSON.parse(raw) : {}; }
     catch (_) { console.error("[LINKUP messaging] Non-JSON API response", { requestId, method, path: path.split("?")[0], status: response.status, contentType: response.headers.get("content-type"), response: raw.slice(0, 1600) }); }
+    if (response.status === 403 && data.code === "CSRF_EXPIRED" && method !== "GET" && !csrfRetry) {
+      csrfToken = "";
+      return request(path, options, true);
+    }
     if (!response.ok) {
       console.error("[LINKUP messaging] API request rejected", { requestId, method, path: path.split("?")[0], status: response.status, statusText: response.statusText, response: data, raw: raw.slice(0, 1600) });
       const reference = data.requestId || requestId;

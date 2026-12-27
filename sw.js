@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "linkup-shell-v31";
+const CACHE_NAME = "linkup-shell-v33";
 const APP_SHELL = [
   "index.html",
   "about.html",
@@ -14,15 +14,21 @@ const APP_SHELL = [
   "messages.html",
   "assets/css/site.css",
   "assets/css/workspace.css",
+  "assets/css/workspace.css?v=20261226-22",
   "assets/css/messages.css",
+  "assets/css/messages.css?v=20261226-11",
   "assets/css/app-shell.css",
+  "assets/css/app-shell.css?v=chat-fullwidth-profile-1",
   "assets/js/site.js",
   "assets/js/avatar.js",
+  "assets/js/avatar.js?v=20261226-1",
   "assets/js/data.js",
   "assets/js/auth-config.js",
   "assets/js/auth-client.js",
   "assets/js/workspace-client.js",
+  "assets/js/workspace-client.js?v=audit-fixes-1",
   "assets/js/messages.js",
+  "assets/js/messages.js?v=chat-media-voice-1",
   "assets/images/favicon.svg"
 ];
 

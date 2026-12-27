@@ -67,7 +67,7 @@ function audit(db, { actorUserId = null, subjectUserId = null, eventType, outcom
 function requireCsrf(req, res, next) {
   const submitted = req.get("X-CSRF-Token");
   if (!verifyCsrf(submitted)) {
-    return res.status(403).json({ error: "CSRF validation failed. Refresh the page and try again." });
+    return res.status(403).json({ error: "CSRF validation failed. Refreshing secure request protection may resolve this.", code: "CSRF_EXPIRED" });
   }
   next();
 }
@@ -165,7 +165,7 @@ app.get("/api/public/projects", asyncRoute(async (req, res) => {
      FROM linkup.projects p
      JOIN linkup.users u ON u.id = p.owner_user_id AND u.status = 'active'
      LEFT JOIN linkup.member_profiles mp ON mp.user_id = p.owner_user_id
-     WHERE p.visibility = 'public' AND p.status = 'open'
+     WHERE p.visibility = 'public' AND p.status = 'open' AND p.archived_at IS NULL
        AND ($1 = '' OR concat_ws(' ', p.title, p.summary, p.description,
          array_to_string(p.skills_needed, ' '), mp.display_name, mp.headline)
          ILIKE '%' || $1 || '%')
@@ -249,6 +249,7 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
   const ttlMs = config.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
   let client;
   let userId;
+  let verificationToken = null;
 
   try {
     stageStartedAt = performance.now();
@@ -278,6 +279,14 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
     );
     registrationTimings.createSessionMs = Math.round(performance.now() - stageStartedAt);
     stageStartedAt = performance.now();
+    if (config.emailConfigured) {
+      verificationToken = randomToken();
+      await client.query(
+        `INSERT INTO linkup.account_tokens (user_id, token_type, token_hash, expires_at)
+         VALUES ($1, 'email_verification', $2, now() + ($3 * interval '1 hour'))`,
+        [userId, hashStoredToken(verificationToken), config.EMAIL_VERIFICATION_TTL_HOURS]
+      );
+    }
     await audit(client, { subjectUserId: userId, eventType: "auth.registration_created", req, metadata: {
         email_domain: email.split("@")[1],
         age_eligibility: "18_plus_self_declaration",
@@ -300,9 +309,13 @@ app.post("/api/auth/register", authLimiter, asyncRoute(async (req, res) => {
     console.info("LINKUP registration timing:", JSON.stringify({ outcome: registrationOutcome, ...registrationTimings }));
   }
 
+  if (verificationToken) {
+    try { await sendVerificationEmail(email, makeAppUrl("verify-email.html", verificationToken)); }
+    catch (error) { console.error("Post-signup verification email delivery failed:", error.code || error.message); }
+  }
   setSessionCookie(res, rawToken, ttlMs);
   res.set("Cache-Control", "no-store");
-  res.status(201).json({ message: "Your LINKUP account is ready.", user: { id: userId, email, username } });
+  res.status(201).json({ message: verificationToken ? "Your LINKUP account is ready. Email verification can be completed later from your account." : "Your LINKUP account is ready.", user: { id: userId, email, username } });
 }));
 
 app.post("/api/auth/resend-verification", authLimiter, asyncRoute(async (req, res) => {
@@ -312,7 +325,7 @@ app.post("/api/auth/resend-verification", authLimiter, asyncRoute(async (req, re
   if (!config.emailConfigured) return res.json(generic);
 
   const email = parsed.data.email.toLowerCase();
-  const user = await pool.query("SELECT id, email FROM linkup.users WHERE lower(email) = $1 AND status = 'pending_verification' LIMIT 1", [email]);
+  const user = await pool.query("SELECT id, email FROM linkup.users WHERE lower(email) = $1 AND status IN ('active','pending_verification') AND email_verified_at IS NULL LIMIT 1", [email]);
   if (!user.rowCount) return res.json(generic);
 
   const rawToken = randomToken();
@@ -349,7 +362,7 @@ app.post("/api/auth/verify-email", authLimiter, asyncRoute(async (req, res) => {
     }
     await client.query("UPDATE linkup.account_tokens SET consumed_at = now() WHERE id = $1", [token.rows[0].id]);
     await client.query(
-      "UPDATE linkup.users SET status = 'active', email_verified_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending_verification'",
+      "UPDATE linkup.users SET status = 'active', email_verified_at = now(), updated_at = now() WHERE id = $1 AND status IN ('active','pending_verification')",
       [token.rows[0].user_id]
     );
     await audit(client, { subjectUserId: token.rows[0].user_id, eventType: "auth.email_verified", req });
@@ -431,7 +444,6 @@ app.post("/api/auth/logout", asyncRoute(async (req, res) => {
     if (result.rowCount) await audit(pool, { actorUserId: result.rows[0].user_id, subjectUserId: result.rows[0].user_id, eventType: "auth.logout", req });
   }
   clearSessionCookie(res);
-  clearCsrfCookie(res);
   res.json({ message: "Logged out." });
 }));
 
@@ -439,7 +451,6 @@ app.post("/api/auth/logout-all", requireAuth, asyncRoute(async (req, res) => {
   await pool.query("UPDATE linkup.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [req.auth.user_id]);
   await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "auth.logout_all", req });
   clearSessionCookie(res);
-  clearCsrfCookie(res);
   res.json({ message: "All sessions have been revoked." });
 }));
 
@@ -504,7 +515,7 @@ app.post("/api/auth/password-reset/confirm", authLimiter, asyncRoute(async (req,
     }
     const passwordHash = await hashPassword(parsed.data.password);
     await client.query("UPDATE linkup.users SET password_hash = $1, updated_at = now() WHERE id = $2 AND status = 'active'", [passwordHash, token.rows[0].user_id]);
-    await client.query("UPDATE linkup.account_tokens SET consumed_at = now() WHERE id = $1", [token.rows[0].id]);
+    await client.query("UPDATE linkup.account_tokens SET consumed_at = now() WHERE user_id = $1 AND token_type = 'password_reset' AND consumed_at IS NULL", [token.rows[0].user_id]);
     await client.query("UPDATE linkup.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [token.rows[0].user_id]);
     await audit(client, { subjectUserId: token.rows[0].user_id, eventType: "auth.password_reset", req });
     await client.query("COMMIT");
@@ -521,16 +532,28 @@ app.post("/api/auth/password-reset/confirm", authLimiter, asyncRoute(async (req,
 app.post("/api/auth/password/change", requireAuth, asyncRoute(async (req, res) => {
   const parsed = changePasswordSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Password details are invalid." });
-  const found = await pool.query("SELECT password_hash FROM linkup.users WHERE id = $1", [req.auth.user_id]);
-  if (!found.rowCount || !(await verifyPassword(found.rows[0].password_hash, parsed.data.currentPassword))) {
-    return res.status(400).json({ error: "Current password is incorrect." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query("SELECT password_hash FROM linkup.users WHERE id = $1 FOR UPDATE", [req.auth.user_id]);
+    if (!found.rowCount || !(await verifyPassword(found.rows[0].password_hash, parsed.data.currentPassword))) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Current password is incorrect." });
+    }
+    const passwordHash = await hashPassword(parsed.data.newPassword);
+    await client.query("UPDATE linkup.users SET password_hash = $1, updated_at = now() WHERE id = $2", [passwordHash, req.auth.user_id]);
+    await client.query("UPDATE linkup.account_tokens SET consumed_at = now() WHERE user_id = $1 AND token_type = 'password_reset' AND consumed_at IS NULL", [req.auth.user_id]);
+    await client.query("UPDATE linkup.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [req.auth.user_id]);
+    await audit(client, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "auth.password_changed", req });
+    await client.query("COMMIT");
+    clearSessionCookie(res);
+    res.json({ message: "Password changed. Log in again with your new password." });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
-  const passwordHash = await hashPassword(parsed.data.newPassword);
-  await pool.query("UPDATE linkup.users SET password_hash = $1, updated_at = now() WHERE id = $2", [passwordHash, req.auth.user_id]);
-  await pool.query("UPDATE linkup.sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [req.auth.user_id]);
-  await audit(pool, { actorUserId: req.auth.user_id, subjectUserId: req.auth.user_id, eventType: "auth.password_changed", req });
-  clearSessionCookie(res);
-  res.json({ message: "Password changed. Log in again with your new password." });
 }));
 
 

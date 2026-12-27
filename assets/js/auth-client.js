@@ -14,7 +14,7 @@
     status.hidden = false;
   }
 
-  async function request(path, options = {}) {
+  async function request(path, options = {}, csrfRetry = false) {
     if (!apiBase) throw new Error("The LINKUP authentication API has not been configured yet.");
     const method = (options.method || "GET").toUpperCase();
     const headers = { "Accept": "application/json", ...(options.headers || {}) };
@@ -33,6 +33,10 @@
       body: options.body ? JSON.stringify(options.body) : undefined
     });
     const data = await response.json().catch(() => ({}));
+    if (response.status === 403 && data.code === "CSRF_EXPIRED" && method !== "GET" && !csrfRetry) {
+      csrfToken = "";
+      return request(path, options, true);
+    }
     if (!response.ok) {
       const details = Array.isArray(data.details)
         ? data.details.map((item) => item.field ? `${item.field}: ${item.message}` : item.message).join("; ")

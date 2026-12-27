@@ -38,7 +38,18 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   linkup.member_profiles,
   linkup.projects,
   linkup.connections,
-  linkup.notifications
+  linkup.notifications,
+  linkup.project_team_members,
+  linkup.project_team_messages,
+  linkup.project_applications,
+  linkup.project_invitations,
+  linkup.project_milestones,
+  linkup.project_ownership_acknowledgements,
+  linkup.message_conversations,
+  linkup.messages,
+  linkup.message_blocks,
+  linkup.message_reports,
+  linkup.message_attachments
 TO linkup_api;
 
 -- Community content. Authorization remains enforced by backend membership
@@ -52,6 +63,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   linkup.community_post_replies,
   linkup.community_reports
 TO linkup_api;
+
+-- Runtime-owned identity/serial sequences required by inserts into application tables.
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA linkup TO linkup_api;
 
 -- Authorization metadata is readable but cannot be changed by the API role.
 GRANT SELECT ON TABLE
