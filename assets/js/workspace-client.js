@@ -896,6 +896,39 @@
     }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
+  $("#project-milestone-form").addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{const id=form.dataset.projectId;await request("/api/workspace/projects/"+encodeURIComponent(id)+"/milestones",{method:"POST",body:{title:form.elements.title.value,description:form.elements.description.value,dueDate:form.elements.dueDate.value||null,status:"not_started"}});form.reset();await openProjectSpace(id,document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects");alertMessage("Milestone added.","success");}
+    catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+  $("#project-invite-form").addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{const id=form.dataset.projectId;const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/invitations",{method:"POST",body:{username:form.elements.username.value,role:form.elements.role.value}});alertMessage(result.message,"success");form.reset();}
+    catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+  $("#project-ownership-submit").addEventListener("click",async event=>{
+    const button=event.currentTarget,id=button.dataset.projectId;
+    if(!$("#project-ownership-accept").checked){alertMessage("Confirm that you have read the ownership notice first.","error");return;}
+    button.disabled=true;
+    try{const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/ownership-acknowledgements",{method:"POST",body:{version:"1",accepted:true}});$("#project-ownership-status").textContent=result.message;$("#project-ownership-accept").checked=false;}
+    catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+  document.addEventListener("change",async event=>{
+    const role=event.target.closest("[data-project-role]");if(!role)return;
+    const id=document.querySelector('[data-workspace-view="project-collaboration"]').dataset.projectId;
+    try{const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/team/"+encodeURIComponent(role.dataset.projectRole)+"/role",{method:"PATCH",body:{role:role.value}});alertMessage(result.message,"success");}
+    catch(error){alertMessage(error.message,"error");await openProjectSpace(id,"projects");}
+  });
+  document.addEventListener("click",async event=>{
+    const app=event.target.closest("[data-application-review]");
+    const milestone=event.target.closest("[data-milestone-done]");
+    const lifecycle=event.target.closest("[data-project-lifecycle]");
+    const archive=event.target.closest("[data-project-archive]");
+    const id=document.querySelector('[data-workspace-view="project-collaboration"]').dataset.projectId;
+    if(app){app.disabled=true;try{const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/applications/"+encodeURIComponent(app.dataset.applicationReview),{method:"PATCH",body:{status:app.dataset.status}});alertMessage(result.message,"success");await openProjectSpace(id,"projects");}catch(error){alertMessage(error.message,"error");app.disabled=false;}return;}
+    if(milestone){milestone.disabled=true;try{const title=milestone.closest(".project-item").querySelector("strong").textContent;await request("/api/workspace/projects/"+encodeURIComponent(id)+"/milestones/"+encodeURIComponent(milestone.dataset.milestoneDone),{method:"PATCH",body:{title,description:"",dueDate:null,status:"completed"}});await openProjectSpace(id,"projects");alertMessage("Milestone completed.","success");}catch(error){alertMessage(error.message,"error");milestone.disabled=false;}return;}
+    if(lifecycle||archive){const status=lifecycle?lifecycle.dataset.projectLifecycle:"completed",archived=Boolean(archive);try{const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/lifecycle",{method:"PATCH",body:{status,archived}});alertMessage(result.message,"success");await openProjectSpace(id,"projects");}catch(error){alertMessage(error.message,"error");}return;}
+  });
   $("#project-space-back").addEventListener("click",()=>switchView(document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects"));
   $("#project-space-message-form").addEventListener("submit",async event=>{
     event.preventDefault();const form=event.currentTarget,button=form.querySelector("button");button.disabled=true;
