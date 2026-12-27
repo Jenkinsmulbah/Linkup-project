@@ -661,7 +661,18 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
        RETURNING requester_user_id`,
       [parsed.data.status, id.data, req.auth.user_id]
     );
-    if (!updated.rowCount) return res.status(404).json({ error: "That pending request could not be found." });
+    if (!updated.rowCount) {
+      const existing = await pool.query(
+        `SELECT status FROM linkup.connections
+         WHERE id = $1 AND addressee_user_id = $2 LIMIT 1`,
+        [id.data, req.auth.user_id]
+      );
+      if (!existing.rowCount) return res.status(404).json({ error: "This connection request is no longer available." });
+      const status = existing.rows[0].status;
+      if (status === "accepted") return res.json({ message: "This connection request has already been accepted.", status });
+      if (status === "declined") return res.json({ message: "This connection request has already been declined.", status });
+      return res.status(409).json({ error: "This connection request is no longer pending.", status });
+    }
     if (parsed.data.status === "accepted") {
       const requesterId = updated.rows[0].requester_user_id;
       await pool.query(
@@ -682,8 +693,12 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
 
   router.get("/notifications", asyncRoute(async (req, res) => {
     const result = await pool.query(
-      `SELECT n.id, n.notification_type, n.title, CASE WHEN n.notification_type='project_team_message' THEN 'A new message was posted in your project team.' ELSE n.body END AS body, n.resource_id, n.read_at, n.created_at
-       FROM linkup.notifications n WHERE n.user_id = $1 AND n.notification_type <> 'direct_message' ORDER BY n.created_at DESC LIMIT 50`,
+      `SELECT n.id, n.notification_type, n.title, CASE WHEN n.notification_type='project_team_message' THEN 'A new message was posted in your project team.' ELSE n.body END AS body, n.resource_id, n.read_at, n.created_at,
+              CASE WHEN n.notification_type = 'connection_request' THEN c.status ELSE NULL END AS connection_status
+       FROM linkup.notifications n
+       LEFT JOIN linkup.connections c ON n.notification_type = 'connection_request' AND c.id = n.resource_id
+       WHERE n.user_id = $1 AND n.notification_type <> 'direct_message'
+       ORDER BY n.created_at DESC LIMIT 50`,
       [req.auth.user_id]
     );
     res.json({ notifications: result.rows });

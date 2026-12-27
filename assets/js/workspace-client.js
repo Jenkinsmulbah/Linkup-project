@@ -528,9 +528,11 @@
   function renderNotifications(rows, target) {
     if (!rows.length) { target.innerHTML = '<div class="empty-state">No notifications yet. Updates will appear here when people connect with you.</div>'; return; }
     target.innerHTML = rows.map(n => {
-      const requestActions = n.notification_type === "connection_request" && n.resource_id
+      const requestActions = n.notification_type === "connection_request" && n.resource_id && n.connection_status === "pending"
         ? '<div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="accepted" data-notification-id="' + escapeHtml(n.id) + '">Accept request</button><button class="btn btn-secondary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="declined" data-notification-id="' + escapeHtml(n.id) + '">Decline</button></div>'
-        : "";
+        : n.notification_type === "connection_request"
+          ? '<span class="notification-time">' + (n.connection_status === "accepted" ? "Connection accepted" : n.connection_status === "declined" ? "Request declined" : "Request no longer available") + '</span>'
+          : "";
       return '<article class="notification-item ' + (!n.read_at ? "unread" : "") + '"><div class="notification-top"><h3>' + escapeHtml(n.title) + '</h3><span class="notification-time">' + new Date(n.created_at).toLocaleString() + '</span></div><p>' + escapeHtml(n.body) + '</p>' + requestActions + (!n.read_at ? '<button class="text-link" type="button" data-read-notification="' + n.id + '">Mark as read</button>' : '<span class="notification-time">Read</span>') + '</article>';
     }).join("");
   }
