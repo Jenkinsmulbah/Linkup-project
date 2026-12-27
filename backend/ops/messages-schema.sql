@@ -23,6 +23,14 @@ CREATE TABLE IF NOT EXISTS linkup.messages (
   deleted_at timestamptz,
   CONSTRAINT messages_body_nonempty CHECK (length(trim(body)) BETWEEN 1 AND 4000)
 );
+CREATE TABLE IF NOT EXISTS linkup.message_read_receipts (
+  message_id uuid NOT NULL REFERENCES linkup.messages(id) ON DELETE CASCADE,
+  recipient_user_id uuid NOT NULL REFERENCES linkup.users(id) ON DELETE CASCADE,
+  read_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (message_id, recipient_user_id)
+);
+CREATE INDEX IF NOT EXISTS message_read_receipts_recipient_idx
+  ON linkup.message_read_receipts (recipient_user_id, message_id);
 CREATE INDEX IF NOT EXISTS messages_conversation_recent_idx
   ON linkup.messages (conversation_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS linkup.message_blocks (
@@ -49,7 +57,7 @@ CREATE TABLE IF NOT EXISTS linkup.message_reports (
 );
 CREATE INDEX IF NOT EXISTS message_reports_status_idx ON linkup.message_reports (status, created_at DESC);
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-  linkup.message_conversations, linkup.messages, linkup.message_blocks, linkup.message_reports
+  linkup.message_conversations, linkup.messages, linkup.message_read_receipts, linkup.message_blocks, linkup.message_reports
 TO linkup_api;
 
 -- Phase 2.3: private direct-message attachments (5 MB per file).
