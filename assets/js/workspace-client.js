@@ -1018,7 +1018,7 @@
 
   document.addEventListener("click", async event => {
     const projectSpace = event.target.closest("[data-project-space]");
-    const projectJoin = event.target.closest("[data-project-join]");
+    const projectJoin = event.target.closest("[data-project-apply]");
     const projectReview = event.target.closest("[data-project-review]");
     if(projectSpace){const backTo=document.querySelector('[data-workspace-view="discover-projects"]:not([hidden])')?"discover-projects":"projects";await openProjectSpace(projectSpace.dataset.projectSpace,backTo);return;}
     if(projectJoin){document.querySelector("#project-application-form").dataset.projectId=projectJoin.dataset.projectApply;document.querySelector("#project-application-title").textContent="Apply to join: "+(projectJoin.closest(".project-item")?.querySelector("h3")?.textContent||"this project");switchView("apply-project");return;}
