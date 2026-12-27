@@ -164,6 +164,8 @@
         const blob = await response.blob();
         if (!img.isConnected) return;
         const objectUrl = URL.createObjectURL(blob);
+        const imageLink = img.closest(".message-image-attachment");
+        if (imageLink) imageLink.href = objectUrl;
         state.imageObjectUrls.push(objectUrl);
         img.addEventListener("load", () => {
           URL.revokeObjectURL(objectUrl);
@@ -632,7 +634,7 @@
     } catch(error) { status(error.message,"error"); }
   });
   $("#member-profile-close").addEventListener("click", () => { $("#member-profile-modal").hidden = true; });
-  $("#chat-header").addEventListener("click", event => {
+  $(".chat-header").addEventListener("click", event => {
     const trigger = event.target.closest("#active-contact-name, #active-contact-avatar");
     if (!trigger || trigger.disabled) return;
     event.preventDefault();
