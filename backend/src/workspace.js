@@ -148,11 +148,12 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const result = await pool.query(
       `SELECT p.id, p.owner_user_id, p.title, p.summary, p.description, p.objective, p.expected_outcome, p.status, p.skills_needed, p.created_at,
         mp.display_name AS owner_name, mp.headline AS owner_headline,
-        (SELECT tm.membership_status FROM linkup.project_team_members tm WHERE tm.project_id=p.id AND tm.user_id=$1) AS membership_status
+        (SELECT tm.membership_status FROM linkup.project_team_members tm WHERE tm.project_id=p.id AND tm.user_id=$1) AS membership_status,
+        (SELECT a.status FROM linkup.project_applications a WHERE a.project_id=p.id AND a.applicant_user_id=$1) AS application_status
        FROM linkup.projects p
        JOIN linkup.users u ON u.id = p.owner_user_id AND u.status = 'active'
        LEFT JOIN linkup.member_profiles mp ON mp.user_id = p.owner_user_id
-       WHERE p.visibility = 'public' AND p.status = 'open' AND p.owner_user_id <> $1
+       WHERE p.visibility = 'public' AND p.status = 'open' AND p.archived_at IS NULL AND p.owner_user_id <> $1
          AND ($2 = '' OR concat_ws(' ', p.title, p.summary, p.description, array_to_string(p.skills_needed, ' '))
            ILIKE '%' || $2 || '%')
        ORDER BY p.created_at DESC LIMIT 40`,
@@ -192,6 +193,13 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     dueDate: z.string().date().nullable().optional(),
     status: z.enum(["not_started","in_progress","completed"]).default("not_started")
   }).strict();
+  const responsibilitySchema = z.object({ responsibility: z.string().trim().max(500) }).strict();
+  const contributionSchema = z.object({
+    title: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(1000).default(""),
+    userId: z.string().uuid().optional(),
+    contributionDate: z.string().date().optional()
+  }).strict();
   const acknowledgementSchema = z.object({
     version: z.literal("1"),
     accepted: z.literal(true)
@@ -209,7 +217,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.post("/projects/:id/applications", asyncRoute(async(req,res)=>{
     const id=z.string().uuid().safeParse(req.params.id), parsed=applicationSchema.safeParse(req.body);
     if(!id.success||!parsed.success) return res.status(400).json({error:"Complete the application fields. Motivation must be at least 20 characters and contribution at least 10."});
-    const project=await pool.query("SELECT id,owner_user_id FROM linkup.projects WHERE id=$1 AND visibility='public' AND status='open'",[id.data]);
+    const project=await pool.query("SELECT id,owner_user_id FROM linkup.projects WHERE id=$1 AND visibility='public' AND status='open' AND archived_at IS NULL",[id.data]);
     if(!project.rowCount) return res.status(404).json({error:"This project is not accepting applications."});
     if(project.rows[0].owner_user_id===req.auth.user_id) return res.status(409).json({error:"You cannot apply to your own project."});
     const member=await pool.query("SELECT membership_status FROM linkup.project_team_members WHERE project_id=$1 AND user_id=$2",[id.data,req.auth.user_id]);
@@ -280,10 +288,12 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const manager=await getProjectManager(id.data,req.auth.user_id);
     if(!manager) return res.status(404).json({error:"Project not found."});
     if(!manager.can_manage) return res.status(403).json({error:"You do not have permission to invite team members."});
-    if(parsed.data.userId===req.auth.user_id) return res.status(400).json({error:"You cannot invite yourself."});
+    if(parsed.data.role==="co_lead" && !manager.is_owner) return res.status(403).json({error:"Only the project owner can invite a co-lead."});
     const target=await pool.query("SELECT id FROM linkup.users WHERE lower(username)=lower($1) AND status='active'",[parsed.data.username]);
     if(!target.rowCount) return res.status(404).json({error:"Member not found."});
     if(target.rows[0].id===req.auth.user_id) return res.status(400).json({error:"You cannot invite yourself."});
+    const existingMember=await pool.query("SELECT membership_status FROM linkup.project_team_members WHERE project_id=$1 AND user_id=$2",[id.data,target.rows[0].id]);
+    if(existingMember.rows[0]?.membership_status==="active") return res.status(409).json({error:"This member is already on the project team."});
     const result=await pool.query("INSERT INTO linkup.project_invitations(project_id,inviter_user_id,invitee_user_id,role,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(project_id,invitee_user_id) DO UPDATE SET inviter_user_id=EXCLUDED.inviter_user_id,role=EXCLUDED.role,status='pending',updated_at=now() RETURNING id",[id.data,req.auth.user_id,target.rows[0].id,parsed.data.role]);
     await pool.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_invitation','Project team invitation','You have been invited to join a project team.',$3)",[target.rows[0].id,req.auth.user_id,id.data]);
     res.status(201).json({invitationId:result.rows[0].id,message:"Invitation sent."});
@@ -330,6 +340,47 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     if(!result.rowCount) return res.status(404).json({error:"Active team member not found."});
     await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:userId.data,eventType:"workspace.project_team_member_removed",req,metadata:{project_id:id.data}});
     res.json({message:"Team member removed."});
+  }));
+
+  router.patch("/projects/:id/team/:userId/responsibility", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),userId=z.string().uuid().safeParse(req.params.userId),parsed=responsibilitySchema.safeParse(req.body);
+    if(!id.success||!userId.success||!parsed.success) return res.status(400).json({error:"Check the responsibility details."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.can_manage) return res.status(403).json({error:"Only the owner or a co-lead can assign responsibilities."});
+    if(userId.data===manager.owner_user_id) return res.status(400).json({error:"The project owner does not need a team responsibility assignment."});
+    const result=await pool.query("UPDATE linkup.project_team_members SET responsibility=$1,updated_at=now() WHERE project_id=$2 AND user_id=$3 AND membership_status='active' RETURNING user_id,responsibility",[parsed.data.responsibility,id.data,userId.data]);
+    if(!result.rowCount) return res.status(404).json({error:"Active team member not found."});
+    res.json({member:result.rows[0],message:"Team responsibility updated."});
+  }));
+
+  router.get("/projects/:id/contributions", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid project."});
+    const access=await getProjectAccess(id.data,req.auth.user_id);
+    if(!access) return res.status(404).json({error:"Project not found."});
+    if(!access.can_access) return res.status(403).json({error:"Only project team members can view contribution records."});
+    const result=await pool.query("SELECT c.id,c.user_id,c.recorded_by,c.title,c.description,c.contribution_date,c.created_at,COALESCE(mp.display_name,u.username) AS member_name,u.username FROM linkup.project_contributions c JOIN linkup.users u ON u.id=c.user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE c.project_id=$1 ORDER BY c.contribution_date DESC,c.created_at DESC LIMIT 200",[id.data]);
+    res.json({contributions:result.rows});
+  }));
+
+  router.post("/projects/:id/contributions", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),parsed=contributionSchema.safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Check the contribution details."});
+    const access=await getProjectAccess(id.data,req.auth.user_id);
+    if(!access) return res.status(404).json({error:"Project not found."});
+    if(!access.can_access) return res.status(403).json({error:"Only project team members can record contributions."});
+    const targetUserId=parsed.data.userId||req.auth.user_id;
+    if(targetUserId!==req.auth.user_id){
+      const manager=await getProjectManager(id.data,req.auth.user_id);
+      if(!manager?.can_manage) return res.status(403).json({error:"Only the owner or a co-lead can record a contribution for another member."});
+    }
+    const target=await pool.query("SELECT 1 FROM linkup.project_team_members WHERE project_id=$1 AND user_id=$2 AND membership_status='active' UNION ALL SELECT 1 FROM linkup.projects WHERE id=$1 AND owner_user_id=$2 LIMIT 1",[id.data,targetUserId]);
+    if(!target.rowCount) return res.status(404).json({error:"The selected person is not an active project team member."});
+    const c=parsed.data;
+    const result=await pool.query("INSERT INTO linkup.project_contributions(project_id,user_id,recorded_by,title,description,contribution_date) VALUES($1,$2,$3,$4,$5,COALESCE($6::date,CURRENT_DATE)) RETURNING id,user_id,title,description,contribution_date,created_at",[id.data,targetUserId,req.auth.user_id,c.title,c.description,c.contributionDate||null]);
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:targetUserId,eventType:"workspace.project_contribution_recorded",req,metadata:{project_id:id.data,contribution_id:result.rows[0].id}});
+    res.status(201).json({contribution:result.rows[0],message:"Contribution recorded."});
   }));
 
   router.get("/projects/:id/milestones", asyncRoute(async(req,res)=>{
@@ -411,6 +462,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.patch("/projects/:id/lifecycle", asyncRoute(async(req,res)=>{
     const id=z.string().uuid().safeParse(req.params.id),parsed=z.object({status:z.enum(["open","in_progress","paused","completed"]),archived:z.boolean().default(false)}).strict().safeParse(req.body);
     if(!id.success||!parsed.success) return res.status(400).json({error:"Invalid project status."});
+    if(parsed.data.archived && parsed.data.status!=="completed") return res.status(400).json({error:"Archived projects must have completed status."});
     const manager=await getProjectManager(id.data,req.auth.user_id);
     if(!manager) return res.status(404).json({error:"Project not found."});
     if(!manager.is_owner) return res.status(403).json({error:"Only the project owner can change project lifecycle."});
@@ -445,7 +497,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     if(!project) return res.status(404).json({error:"Project not found."});
     if(!project.can_access) return res.status(403).json({error:"Only project team members can view the team."});
     const result=await pool.query(
-      "SELECT u.id AS user_id,COALESCE(mp.display_name,u.username) AS display_name,u.username,COALESCE(mp.headline,'') AS headline,'owner' AS role,'active' AS membership_status,p.created_at FROM linkup.projects p JOIN linkup.users u ON u.id=p.owner_user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE p.id=$1 UNION ALL SELECT u.id,COALESCE(mp.display_name,u.username),u.username,COALESCE(mp.headline,''),tm.role,tm.membership_status,tm.created_at FROM linkup.project_team_members tm JOIN linkup.users u ON u.id=tm.user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE tm.project_id=$1 AND tm.membership_status='active' ORDER BY role,display_name",
+      "SELECT u.id AS user_id,COALESCE(mp.display_name,u.username) AS display_name,u.username,COALESCE(mp.headline,'') AS headline,'owner' AS role,'active' AS membership_status,''::text AS responsibility,p.created_at FROM linkup.projects p JOIN linkup.users u ON u.id=p.owner_user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE p.id=$1 UNION ALL SELECT u.id,COALESCE(mp.display_name,u.username),u.username,COALESCE(mp.headline,''),tm.role,tm.membership_status,COALESCE(tm.responsibility,''),tm.created_at FROM linkup.project_team_members tm JOIN linkup.users u ON u.id=tm.user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE tm.project_id=$1 AND tm.membership_status='active' ORDER BY role,display_name",
       [id.data]
     );
     const pending=project.owner_user_id===req.auth.user_id ? await pool.query(

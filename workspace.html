@@ -264,6 +264,59 @@
           <div id="project-space-team" class="project-list"></div>
           <div id="project-space-requests-wrap" hidden><div class="section-subhead"><h2>Join requests</h2></div><div id="project-space-requests" class="project-list"></div></div>
         </div>
+        <div class="workspace-panel" id="project-space-objectives"></div>
+        <div class="workspace-panel" id="project-invite-panel" hidden>
+          <h2>Invite a team member</h2>
+          <form id="project-invite-form" class="workspace-form">
+            <label>LINKUP username<input name="username" maxlength="30" required placeholder="Enter username"></label>
+            <label>Team role<select name="role"><option value="member">Member</option><option value="co_lead">Co-lead</option></select></label>
+            <button class="btn btn-primary btn-small" type="submit">Send invitation</button>
+            <p class="field-hint">Co-lead invitations can only be sent by the project owner.</p>
+          </form>
+        </div>
+        <div class="workspace-panel" id="project-lifecycle-actions" hidden>
+          <h2>Project lifecycle</h2>
+          <div class="card-actions">
+            <button class="btn btn-secondary btn-small" type="button" data-project-lifecycle="open">Reopen for applications</button>
+            <button class="btn btn-secondary btn-small" type="button" data-project-lifecycle="in_progress">Mark in progress</button>
+            <button class="btn btn-secondary btn-small" type="button" data-project-lifecycle="paused">Pause project</button>
+            <button class="btn btn-secondary btn-small" type="button" data-project-lifecycle="completed">Mark completed</button>
+            <button class="btn btn-secondary btn-small" type="button" data-project-archive>Archive project</button>
+          </div>
+        </div>
+        <div class="workspace-panel">
+          <div class="section-subhead"><h2>Milestones</h2><span class="field-hint">Track project progress</span></div>
+          <div id="project-space-milestones" class="project-list"></div>
+          <form id="project-milestone-form" class="workspace-form" hidden>
+            <h3>Add milestone</h3>
+            <label>Title<input name="title" maxlength="120" required></label>
+            <label>Description<textarea name="description" maxlength="1000" rows="2"></textarea></label>
+            <label>Target date<input name="dueDate" type="date"></label>
+            <button class="btn btn-primary btn-small" type="submit">Add milestone</button>
+          </form>
+        </div>
+        <div class="workspace-panel" id="project-contribution-panel">
+          <div class="section-subhead"><h2>Contributions</h2><span class="field-hint">Record completed work by team members</span></div>
+          <form id="project-contribution-form" class="workspace-form">
+            <label>Contributor<select name="userId" id="project-contribution-member"></select></label>
+            <label>Contribution title<input name="title" maxlength="120" required></label>
+            <label>Details<textarea name="description" maxlength="1000" rows="2"></textarea></label>
+            <label>Date<input name="contributionDate" type="date"></label>
+            <button class="btn btn-primary btn-small" type="submit">Record contribution</button>
+          </form>
+          <div id="project-space-contributions" class="project-list"></div>
+        </div>
+        <div class="workspace-panel" id="project-applications-panel" hidden>
+          <h2>Project applications</h2>
+          <div id="project-space-applications" class="project-list"></div>
+        </div>
+        <div class="workspace-panel" id="project-ownership-panel">
+          <h2>Project ownership acknowledgement</h2>
+          <p class="field-hint">This records that you have read the project ownership notice. It is not a legal agreement or an automatic transfer of intellectual property.</p>
+          <label><input id="project-ownership-accept" type="checkbox"> I have read the project ownership notice.</label>
+          <button class="btn btn-secondary btn-small" id="project-ownership-submit" type="button">Record acknowledgement</button>
+          <p id="project-ownership-status" class="field-hint" aria-live="polite"></p>
+        </div>
         <div class="workspace-panel">
           <div class="section-subhead"><h2>Team discussion</h2><span class="field-hint">Visible only to this project team</span></div>
           <div id="project-space-messages" class="project-list" aria-live="polite"></div>
@@ -541,7 +594,7 @@
 
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=20261226-25" defer></script>
+  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=phase-2-4-audit-1" defer></script>
   <script src="assets/js/messages.js?v=chat-media-voice-1" defer></script>
 </body>
 </html>

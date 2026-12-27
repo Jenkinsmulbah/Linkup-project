@@ -71,3 +71,23 @@ CREATE TABLE IF NOT EXISTS linkup.project_ownership_acknowledgements (
 GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE
   linkup.project_applications,linkup.project_invitations,linkup.project_milestones,
   linkup.project_ownership_acknowledgements TO linkup_api;
+
+ 
+-- Phase 2.4 audit remediation: explicit responsibilities and contribution history.
+ALTER TABLE linkup.project_team_members
+  ADD COLUMN IF NOT EXISTS responsibility varchar(500) NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS linkup.project_contributions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES linkup.projects(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES linkup.users(id) ON DELETE CASCADE,
+  recorded_by uuid NOT NULL REFERENCES linkup.users(id) ON DELETE RESTRICT,
+  title varchar(120) NOT NULL,
+  description varchar(1000) NOT NULL DEFAULT '',
+  contribution_date date NOT NULL DEFAULT CURRENT_DATE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT project_contributions_title_check CHECK(length(trim(title)) BETWEEN 1 AND 120)
+);
+CREATE INDEX IF NOT EXISTS project_contributions_project_date_idx
+  ON linkup.project_contributions(project_id,contribution_date DESC,created_at DESC);
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE linkup.project_contributions TO linkup_api;
