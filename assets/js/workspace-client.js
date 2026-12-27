@@ -1253,7 +1253,7 @@
             method: "POST", body: { status: notificationRespond.dataset.status }
           });
           if (notificationId) await request("/api/workspace/notifications/" + encodeURIComponent(notificationId) + "/read", { method: "POST", body: {} });
-          showNotificationToast(notificationRespond.dataset.status === "accepted" ? "You're now connected with " + actorName + "." : "Request declined.");
+          showNotificationToast(notificationRespond.dataset.status === "accepted" ? "You're now connected with " + actorName + "." : "Request from " + actorName + " declined.");
           await loadNotifications();
           await loadRecentNotifications();
           await loadConnections();
@@ -1268,11 +1268,13 @@
         await loadNotificationProfile(notificationProfile.dataset.notificationProfile);
       } else if (notificationDelete) {
         const notificationId = notificationDelete.dataset.deleteNotification;
+        const card = notificationDelete.closest(".notification-item");
+        const actorName = card?.querySelector(".notification-actor-name")?.textContent || "Member";
         await request("/api/workspace/notifications/" + encodeURIComponent(notificationId), { method: "DELETE" });
         await loadNotifications();
         await loadRecentNotifications();
         await refreshOverview();
-        showNotificationToast("Notification deleted.");
+        showNotificationToast("Notification from " + actorName + " deleted.");
       } else if (clearReadNotifications) {
         if (!window.confirm("Clear all read notifications? Unread notifications and unanswered connection requests will remain.")) return;
         clearReadNotifications.disabled = true;
