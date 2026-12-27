@@ -25,7 +25,7 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function request(path, options = {}) {
+  async function request(path, options = {}, csrfRetry = false) {
     if (!API) throw new Error("The LINKUP API address is not configured.");
     const method = (options.method || "GET").toUpperCase();
     const headers = { Accept: "application/json", ...(options.headers || {}) };
@@ -44,6 +44,10 @@
       body: options.body ? JSON.stringify(options.body) : undefined
     });
     const data = await response.json().catch(() => ({}));
+    if (response.status === 403 && data.code === "CSRF_EXPIRED" && method !== "GET" && !csrfRetry) {
+      csrfToken = "";
+      return request(path, options, true);
+    }
     if (response.status === 401) {
       window.location.replace("login.html?next=workspace");
       throw new Error("Your session has expired. Please sign in again.");
