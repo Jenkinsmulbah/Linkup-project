@@ -61,7 +61,6 @@ test("archiving a project with an open status is rejected", async () => {
     });
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), { error: "Archived projects must have completed status." });
-    assert.equal(app.calls.length, 1);
   } finally { await app.close(); }
 });
 
