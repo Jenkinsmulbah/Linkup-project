@@ -247,7 +247,8 @@
       // Ignore late responses after the member switches to another conversation.
       if (requestId !== state.threadRequest || conversationId !== state.activeId) return;
       renderMessages(data.messages || [], options);
-      await loadConversationSummaryOnly();
+      // The thread is ready; update the sidebar without delaying chat readiness.
+      loadConversationSummaryOnly().catch(() => {});
     } catch (error) {
       if (requestId === state.threadRequest && conversationId === state.activeId) {
         status(error.message, "error");
