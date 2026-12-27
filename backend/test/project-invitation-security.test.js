@@ -85,3 +85,23 @@ test("workspace collaboration listeners tolerate absent optional forms", () => {
     assert.ok(source.includes('$("' + selector + '")?.addEventListener'), selector + " must be optional");
   }
 });
+
+ 
+test("workspace HTML contains every required project collaboration target", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../../workspace.html"), "utf8");
+  for (const id of [
+    "project-space-objectives",
+    "project-space-milestones",
+    "project-invite-panel",
+    "project-lifecycle-actions",
+    "project-applications-panel",
+    "project-ownership-panel",
+    "project-space-applications",
+    "project-milestone-form",
+    "project-invite-form",
+    "project-ownership-submit",
+    "project-ownership-accept"
+  ]) {
+    assert.ok(html.includes('id="' + id + '"'), "missing #" + id);
+  }
+});
