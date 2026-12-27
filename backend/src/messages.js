@@ -98,8 +98,11 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
          SELECT count(*) AS count FROM linkup.messages m
          WHERE m.conversation_id=c.id
            AND m.sender_user_id<>$1
-           AND m.created_at > COALESCE(CASE WHEN c.participant_one_id=$1 THEN c.participant_one_read_at ELSE c.participant_two_read_at END,c.created_at)
            AND m.deleted_at IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM linkup.message_read_receipts receipt
+             WHERE receipt.message_id=m.id AND receipt.recipient_user_id=$1
+           )
        ) unread ON true
        WHERE (c.participant_one_id=$1 OR c.participant_two_id=$1)
          AND c.closed_at IS NULL AND other_user.status='active'
@@ -141,13 +144,6 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
     if (!id.success) return res.status(400).json({ error: "Invalid conversation." });
     const conversation = await getConversation(id.data, req.auth.user_id);
     if (!conversation) return res.status(404).json({ error: "Conversation not found." });
-    await pool.query(
-      `UPDATE linkup.message_conversations
-       SET participant_one_read_at=CASE WHEN participant_one_id=$2 THEN now() ELSE participant_one_read_at END,
-           participant_two_read_at=CASE WHEN participant_two_id=$2 THEN now() ELSE participant_two_read_at END
-       WHERE id=$1`,
-      [id.data, req.auth.user_id]
-    );
     const result = await pool.query(
       `SELECT m.id,m.sender_user_id,m.body,m.client_message_id,m.created_at,m.edited_at,m.deleted_at,
         COALESCE(mp.display_name,u.username) AS sender_name,
@@ -162,6 +158,20 @@ function createMessagesRouter({ pool, requireAuth, asyncRoute, audit }) {
        ORDER BY m.created_at ASC`,
       [id.data]
     );
+    const incomingMessageIds = result.rows
+      .filter(message => message.sender_user_id !== req.auth.user_id && !message.deleted_at)
+      .map(message => message.id);
+    if (incomingMessageIds.length) {
+      await pool.query(
+        `INSERT INTO linkup.message_read_receipts (message_id, recipient_user_id)
+         SELECT m.id, $2
+         FROM linkup.messages m
+         WHERE m.conversation_id=$1 AND m.id=ANY($3::uuid[])
+           AND m.sender_user_id<>$2 AND m.deleted_at IS NULL
+         ON CONFLICT (message_id, recipient_user_id) DO NOTHING`,
+        [id.data, req.auth.user_id, incomingMessageIds]
+      );
+    }
     res.set("Cache-Control", "no-store");
     res.json({ messages: result.rows });
   }));
