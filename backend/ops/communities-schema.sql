@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS linkup.community_invitations (
   CONSTRAINT community_invitations_status_check CHECK (status IN ('pending','accepted','declined','cancelled'))
 );
 ALTER TABLE linkup.community_invitations DROP CONSTRAINT IF EXISTS community_invitations_unique;
+ALTER TABLE linkup.community_invitations DROP CONSTRAINT IF EXISTS community_invitations_community_id_invited_user_id_key;
 CREATE UNIQUE INDEX IF NOT EXISTS community_invitations_pending_unique_idx
   ON linkup.community_invitations (community_id, invited_user_id) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS community_invitations_user_idx
