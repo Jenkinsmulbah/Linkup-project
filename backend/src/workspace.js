@@ -209,7 +209,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
   router.post("/projects/:id/applications", asyncRoute(async(req,res)=>{
     const id=z.string().uuid().safeParse(req.params.id), parsed=applicationSchema.safeParse(req.body);
     if(!id.success||!parsed.success) return res.status(400).json({error:"Complete the application fields. Motivation must be at least 20 characters and contribution at least 10."});
-    const project=await pool.query("SELECT id,owner_user_id FROM linkup.projects WHERE id=$1 AND visibility='public' AND status='open'",[id.data]);
+    const project=await pool.query("SELECT id,owner_user_id FROM linkup.projects WHERE id=$1 AND visibility='public' AND status='open' AND archived_at IS NULL",[id.data]);
     if(!project.rowCount) return res.status(404).json({error:"This project is not accepting applications."});
     if(project.rows[0].owner_user_id===req.auth.user_id) return res.status(409).json({error:"You cannot apply to your own project."});
     const member=await pool.query("SELECT membership_status FROM linkup.project_team_members WHERE project_id=$1 AND user_id=$2",[id.data,req.auth.user_id]);
@@ -526,6 +526,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const updated = await pool.query(
       `UPDATE linkup.projects
        SET title = $1, summary = $2, description = $3, objective = $4, expected_outcome = $5, status = $6,
+           archived_at = CASE WHEN $6 = 'open' THEN NULL ELSE archived_at END,
            visibility = $7, skills_needed = $8, updated_at = now()
        WHERE id = $9 AND owner_user_id = $10
        RETURNING id, title, summary, description, objective, expected_outcome, status, visibility, skills_needed, created_at, updated_at`,
