@@ -105,7 +105,7 @@
       communities: () => { loadCommunities(); loadCommunityInvitations(); },
       discover: loadDiscover,
       "discover-projects": loadDiscoverProjects,
-      projects: loadProjects,
+      projects: () => { loadProjects(); loadProjectInbox(); },
       connections: loadConnections,
       notifications: loadNotifications,
       settings: loadSettings
@@ -241,7 +241,7 @@
           <div class="member-meta">${escapeHtml(p.summary || "No summary provided")}</div>
           <p>${escapeHtml(p.description || "The project owner has not added a detailed description yet.")}</p>
           <div class="tag-row">${(p.skills_needed || []).map(t => "<span>" + escapeHtml(t) + "</span>").join("")}</div>
-          <div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-connect="${escapeHtml(p.owner_user_id)}">Connect with project owner</button>${p.membership_status==="active" ? '<button class="btn btn-primary btn-small" type="button" data-project-space="'+escapeHtml(p.id)+'">Open team space</button>' : p.membership_status==="pending" ? '<span class="project-status">Request pending</span>' : '<button class="btn btn-primary btn-small" type="button" data-project-join="'+escapeHtml(p.id)+'">Request to join</button>'}</div>
+          <div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-connect="${escapeHtml(p.owner_user_id)}">Connect with project owner</button>${p.membership_status==="active" ? '<button class="btn btn-primary btn-small" type="button" data-project-space="'+escapeHtml(p.id)+'">Open team space</button>' : p.membership_status==="pending" ? '<span class="project-status">Request pending</span>' : '<button class="btn btn-primary btn-small" type="button" data-project-apply="'+escapeHtml(p.id)+'">Request to join</button>'}</div>
         </article>`).join("");
     } catch (error) { container.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + "</div>"; }
   }
@@ -272,6 +272,8 @@
               <label>Project title<input name="title" maxlength="120" required value="${escapeHtml(p.title)}"></label>
               <label>Short summary<input name="summary" maxlength="240" value="${escapeHtml(p.summary || "")}"></label>
               <label>Project description<textarea name="description" maxlength="2000" rows="3">${escapeHtml(p.description || "")}</textarea></label>
+              <label>Project objective<textarea name="objective" maxlength="1200" rows="3">${escapeHtml(p.objective || "")}</textarea></label>
+              <label>Expected outcome<textarea name="expectedOutcome" maxlength="1200" rows="3">${escapeHtml(p.expected_outcome || "")}</textarea></label>
               <label>Skills needed<input name="skillsNeeded" value="${escapeHtml((p.skills_needed || []).join(", "))}" placeholder="Separate with commas"></label>
               <div class="form-grid">
                 <label>Visibility<select name="visibility"><option value="private" ${p.visibility === "private" ? "selected" : ""}>Private</option><option value="public" ${p.visibility === "public" ? "selected" : ""}>Public</option></select></label>
@@ -285,6 +287,15 @@
   }
 
 
+  async function loadProjectInbox(){
+    try{
+      const [apps,invites]=await Promise.all([request("/api/workspace/my-project-applications"),request("/api/workspace/project-invitations")]);
+      $("#my-project-applications").innerHTML=apps.applications.length?apps.applications.map(a=>'<article class="project-item"><div class="project-item-top"><strong>'+escapeHtml(a.title)+'</strong><span class="project-status">'+escapeHtml(a.status)+'</span></div><div class="member-meta">Updated '+new Date(a.updated_at).toLocaleDateString()+'</div>'+(a.status==="submitted"?'<button class="btn btn-secondary btn-small" type="button" data-withdraw-application="'+escapeHtml(a.id)+'" data-project-id="'+escapeHtml(a.project_id)+'">Withdraw application</button>':"")+'</article>').join(""):'<div class="empty-state">You have not submitted any project applications.</div>';
+      $("#my-project-invitations").innerHTML=invites.invitations.length?invites.invitations.map(i=>'<article class="project-item"><strong>'+escapeHtml(i.title)+'</strong><div class="member-meta">Invited by '+escapeHtml(i.inviter_name)+' · '+escapeHtml(i.role.replace("_"," "))+'</div><div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-invitation-response="'+escapeHtml(i.id)+'" data-status="accepted">Accept</button><button class="btn btn-secondary btn-small" type="button" data-invitation-response="'+escapeHtml(i.id)+'" data-status="declined">Decline</button></div></article>').join(""):'<div class="empty-state">No pending project invitations.</div>';
+    }catch(error){$("#my-project-applications").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';}
+  }
+
+
   async function openProjectSpace(projectId, backTo="projects") {
     const section=document.querySelector('[data-workspace-view="project-collaboration"]');
     section.dataset.backTo=backTo;
@@ -294,21 +305,36 @@
     $("#project-space-team").innerHTML='<div class="empty-state">Loading team…</div>';
     $("#project-space-messages").innerHTML='<div class="empty-state">Loading discussion…</div>';
     try {
-      const [team,discussion]=await Promise.all([
+      const [team,discussion,detail,milestones]=await Promise.all([
         request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/team"),
-        request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/discussion")
+        request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/discussion"),
+        request("/api/workspace/projects/"+encodeURIComponent(projectId)),
+        request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/milestones")
       ]);
       section.dataset.projectId=projectId;
-      const projectName=document.querySelector('[data-project-space-name="'+CSS.escape(projectId)+'"]')?.textContent;
-      $("#project-space-title").textContent=projectName||"Project team";
-      $("#project-space-summary").textContent="Private space for approved project team members.";
+      const project=detail.project, isOwner=team.members.some(m=>m.role==="owner"&&m.user_id===currentUser.id), canManage=isOwner||team.members.some(m=>m.role==="co_lead"&&m.user_id===currentUser.id);
+      $("#project-space-title").textContent=project.title;
+      $("#project-space-summary").textContent=project.summary||"Project team workspace.";
       $("#project-space-team-count").textContent=team.members.length+" members";
-      $("#project-space-team").innerHTML=team.members.map(m=>'<article class="project-item"><strong>'+escapeHtml(m.display_name)+'</strong><div class="member-meta">@'+escapeHtml(m.username)+' · '+escapeHtml(m.role)+'</div></article>').join("")||'<div class="empty-state">No team members yet.</div>';
-      const requests=$("#project-space-requests-wrap");
-      requests.hidden=!team.pendingRequests.length;
+      $("#project-space-objectives").innerHTML='<p><strong>Objective</strong><br>'+escapeHtml(project.objective||"Not specified.")+'</p><p><strong>Expected outcome</strong><br>'+escapeHtml(project.expected_outcome||"Not specified.")+'</p><p class="member-meta">Status: '+escapeHtml(project.status.replace("_"," "))+(project.archived_at?" · Archived":"")+'</p>';
+      $("#project-space-team").innerHTML=team.members.map(m=>'<article class="project-item"><strong>'+escapeHtml(m.display_name)+'</strong><div class="member-meta">@'+escapeHtml(m.username)+' · '+escapeHtml(m.role)+'</div>'+(isOwner&&m.role!=="owner"?'<label>Role<select data-project-role="'+escapeHtml(m.user_id)+'"><option value="member" '+(m.role==="member"?"selected":"")+'>Member</option><option value="co_lead" '+(m.role==="co_lead"?"selected":"")+'>Co-lead</option></select></label><button class="btn btn-secondary btn-small" type="button" data-project-remove-member="'+escapeHtml(m.user_id)+'">Remove from team</button>':"")+'</article>').join("")||'<div class="empty-state">No team members yet.</div>';
+      const requests=$("#project-space-requests-wrap");requests.hidden=!team.pendingRequests.length;
       $("#project-space-requests").innerHTML=team.pendingRequests.map(m=>'<article class="project-item"><strong>'+escapeHtml(m.display_name)+'</strong><div class="member-meta">@'+escapeHtml(m.username)+'</div><div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-project-review="'+escapeHtml(m.user_id)+'" data-status="active">Approve</button><button class="btn btn-secondary btn-small" type="button" data-project-review="'+escapeHtml(m.user_id)+'" data-status="declined">Decline</button></div></article>').join("");
       $("#project-space-messages").innerHTML=discussion.messages.length?discussion.messages.map(m=>'<article class="project-item"><div class="project-item-top"><strong>'+escapeHtml(m.sender_name)+'</strong><span class="member-meta">'+new Date(m.created_at).toLocaleString()+'</span></div><p>'+escapeHtml(m.body)+'</p></article>').join(""):'<div class="empty-state">No team messages yet. Start the discussion.</div>';
       $("#project-space-message-form").dataset.projectId=projectId;
+      $("#project-milestone-form").dataset.projectId=projectId;
+      $("#project-invite-form").dataset.projectId=projectId;
+      $("#project-milestone-form").hidden=!canManage;
+      $("#project-invite-panel").hidden=!canManage;
+      $("#project-lifecycle-actions").hidden=!isOwner;
+      $("#project-applications-panel").hidden=!isOwner;
+      $("#project-ownership-panel").hidden=false;
+      $("#project-space-milestones").innerHTML=milestones.milestones.length?milestones.milestones.map(m=>'<article class="project-item"><div class="project-item-top"><strong>'+escapeHtml(m.title)+'</strong><span class="project-status">'+escapeHtml(m.status.replace("_"," "))+'</span></div><p>'+escapeHtml(m.description||"")+'</p><div class="member-meta">'+(m.due_date?"Due "+escapeHtml(new Date(m.due_date).toLocaleDateString()):"No target date")+'</div>'+(canManage?'<div class="card-actions"><button class="btn btn-secondary btn-small" type="button" data-milestone-done="'+escapeHtml(m.id)+'">Mark complete</button></div>':"")+'</article>').join(""):'<div class="empty-state">No milestones yet.</div>';
+      if(isOwner){
+        const apps=await request("/api/workspace/projects/"+encodeURIComponent(projectId)+"/applications");
+        $("#project-space-applications").innerHTML=apps.applications.length?apps.applications.map(a=>'<article class="project-item"><div class="project-item-top"><strong>'+escapeHtml(a.applicant_name)+'</strong><span class="project-status">'+escapeHtml(a.status)+'</span></div><div class="member-meta">@'+escapeHtml(a.username)+' · '+new Date(a.created_at).toLocaleDateString()+'</div><p><strong>Motivation</strong><br>'+escapeHtml(a.motivation)+'</p><p><strong>Skills</strong><br>'+escapeHtml((a.skills||[]).join(", ")||"Not listed")+'</p><p><strong>Experience</strong><br>'+escapeHtml(a.experience||"Not provided")+'</p><p><strong>Proposed contribution</strong><br>'+escapeHtml(a.proposed_contribution)+'</p>'+(a.status==="submitted"?'<div class="card-actions"><button class="btn btn-primary btn-small" type="button" data-application-review="'+escapeHtml(a.id)+'" data-status="accepted">Approve application</button><button class="btn btn-secondary btn-small" type="button" data-application-review="'+escapeHtml(a.id)+'" data-status="declined">Decline</button></div>':"")+'</article>').join(""):'<div class="empty-state">No applications received yet.</div>';
+      } else { $("#project-space-applications").innerHTML=""; }
+      $("#project-ownership-submit").dataset.projectId=projectId;
     } catch(error) {
       $("#project-space-team").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';
       $("#project-space-messages").innerHTML="";
@@ -881,11 +907,61 @@
     }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
+  $("#project-milestone-form").addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{const id=form.dataset.projectId;await request("/api/workspace/projects/"+encodeURIComponent(id)+"/milestones",{method:"POST",body:{title:form.elements.title.value,description:form.elements.description.value,dueDate:form.elements.dueDate.value||null,status:"not_started"}});form.reset();await openProjectSpace(id,document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects");alertMessage("Milestone added.","success");}
+    catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+  $("#project-invite-form").addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{const id=form.dataset.projectId;const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/invitations",{method:"POST",body:{username:form.elements.username.value,role:form.elements.role.value}});alertMessage(result.message,"success");form.reset();}
+    catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+  $("#project-ownership-submit").addEventListener("click",async event=>{
+    const button=event.currentTarget,id=button.dataset.projectId;
+    if(!$("#project-ownership-accept").checked){alertMessage("Confirm that you have read the ownership notice first.","error");return;}
+    button.disabled=true;
+    try{const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/ownership-acknowledgements",{method:"POST",body:{version:"1",accepted:true}});$("#project-ownership-status").textContent=result.message;$("#project-ownership-accept").checked=false;}
+    catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+  document.addEventListener("change",async event=>{
+    const role=event.target.closest("[data-project-role]");if(!role)return;
+    const id=document.querySelector('[data-workspace-view="project-collaboration"]').dataset.projectId;
+    try{const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/team/"+encodeURIComponent(role.dataset.projectRole)+"/role",{method:"PATCH",body:{role:role.value}});alertMessage(result.message,"success");}
+    catch(error){alertMessage(error.message,"error");await openProjectSpace(id,"projects");}
+  });
+  document.addEventListener("click",async event=>{
+    const withdraw=event.target.closest("[data-withdraw-application]");
+    const invitation=event.target.closest("[data-invitation-response]");
+    if(withdraw){withdraw.disabled=true;try{const result=await request("/api/workspace/projects/"+encodeURIComponent(withdraw.dataset.projectId)+"/applications/"+encodeURIComponent(withdraw.dataset.withdrawApplication),{method:"DELETE"});alertMessage(result.message,"success");await loadProjectInbox();}catch(error){alertMessage(error.message,"error");withdraw.disabled=false;}return;}
+    if(invitation){invitation.disabled=true;try{const result=await request("/api/workspace/project-invitations/"+encodeURIComponent(invitation.dataset.invitationResponse),{method:"PATCH",body:{status:invitation.dataset.status}});alertMessage(result.message,"success");await loadProjectInbox();}catch(error){alertMessage(error.message,"error");invitation.disabled=false;}return;}
+    const removeMember=event.target.closest("[data-project-remove-member]");
+    if(removeMember){if(!confirm("Remove this member from the project team?"))return;removeMember.disabled=true;try{const result=await request("/api/workspace/projects/"+encodeURIComponent(document.querySelector('[data-workspace-view="project-collaboration"]').dataset.projectId)+"/team/"+encodeURIComponent(removeMember.dataset.projectRemoveMember),{method:"DELETE"});alertMessage(result.message,"success");await openProjectSpace(document.querySelector('[data-workspace-view="project-collaboration"]').dataset.projectId,"projects");}catch(error){alertMessage(error.message,"error");removeMember.disabled=false;}return;}
+    const app=event.target.closest("[data-application-review]");
+    const milestone=event.target.closest("[data-milestone-done]");
+    const lifecycle=event.target.closest("[data-project-lifecycle]");
+    const archive=event.target.closest("[data-project-archive]");
+    const id=document.querySelector('[data-workspace-view="project-collaboration"]').dataset.projectId;
+    if(app){app.disabled=true;try{const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/applications/"+encodeURIComponent(app.dataset.applicationReview),{method:"PATCH",body:{status:app.dataset.status}});alertMessage(result.message,"success");await openProjectSpace(id,"projects");}catch(error){alertMessage(error.message,"error");app.disabled=false;}return;}
+    if(milestone){milestone.disabled=true;try{await request("/api/workspace/projects/"+encodeURIComponent(id)+"/milestones/"+encodeURIComponent(milestone.dataset.milestoneDone)+"/status",{method:"PATCH",body:{status:"completed"}});await openProjectSpace(id,"projects");alertMessage("Milestone completed.","success");}catch(error){alertMessage(error.message,"error");milestone.disabled=false;}return;}
+    if(lifecycle||archive){const status=lifecycle?lifecycle.dataset.projectLifecycle:"completed",archived=Boolean(archive);try{const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/lifecycle",{method:"PATCH",body:{status,archived}});alertMessage(result.message,"success");await openProjectSpace(id,"projects");}catch(error){alertMessage(error.message,"error");}return;}
+  });
   $("#project-space-back").addEventListener("click",()=>switchView(document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects"));
   $("#project-space-message-form").addEventListener("submit",async event=>{
     event.preventDefault();const form=event.currentTarget,button=form.querySelector("button");button.disabled=true;
     try{const result=await request("/api/workspace/projects/"+encodeURIComponent(form.dataset.projectId)+"/discussion",{method:"POST",body:{body:form.elements.body.value}});form.reset();alertMessage("Message sent.","success");await openProjectSpace(form.dataset.projectId,document.querySelector('[data-workspace-view="project-collaboration"]').dataset.backTo||"projects");}
     catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
+  });
+
+  $("#project-application-form").addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{
+      const result=await request("/api/workspace/projects/"+encodeURIComponent(form.dataset.projectId)+"/applications",{method:"POST",body:{
+        motivation:form.elements.motivation.value,skills:splitList(form.elements.skills.value,20),
+        experience:form.elements.experience.value,contribution:form.elements.contribution.value
+      }});
+      alertMessage(result.message,"success");form.reset();switchView("discover-projects");await loadDiscoverProjects($("#discover-projects-form").elements.q.value);
+    }catch(error){alertMessage(error.message,"error");}finally{button.disabled=false;}
   });
 
   $("#project-form").addEventListener("submit", async event => {
@@ -896,7 +972,7 @@
     try {
       const result = await request("/api/workspace/projects", { method: "POST", body: {
         title: form.elements.title.value, summary: form.elements.summary.value,
-        description: form.elements.description.value, visibility: form.elements.visibility.value,
+        description: form.elements.description.value, objective: form.elements.objective.value, expectedOutcome: form.elements.expectedOutcome.value, visibility: form.elements.visibility.value,
         status: form.elements.status.value, skillsNeeded: splitList(form.elements.skillsNeeded.value, 20)
       }});
       form.reset();
@@ -925,6 +1001,7 @@
           title: form.elements.title.value,
           summary: form.elements.summary.value,
           description: form.elements.description.value,
+          objective: form.elements.objective.value, expectedOutcome: form.elements.expectedOutcome.value,
           skillsNeeded: splitList(form.elements.skillsNeeded.value, 20),
           visibility: form.elements.visibility.value,
           status: form.elements.status.value
@@ -941,10 +1018,10 @@
 
   document.addEventListener("click", async event => {
     const projectSpace = event.target.closest("[data-project-space]");
-    const projectJoin = event.target.closest("[data-project-join]");
+    const projectJoin = event.target.closest("[data-project-apply]");
     const projectReview = event.target.closest("[data-project-review]");
     if(projectSpace){const backTo=document.querySelector('[data-workspace-view="discover-projects"]:not([hidden])')?"discover-projects":"projects";await openProjectSpace(projectSpace.dataset.projectSpace,backTo);return;}
-    if(projectJoin){projectJoin.disabled=true;try{const result=await request("/api/workspace/projects/"+encodeURIComponent(projectJoin.dataset.projectJoin)+"/join",{method:"POST",body:{}});alertMessage(result.message,"success");await loadDiscoverProjects($("#discover-projects-form").elements.q.value);}catch(error){alertMessage(error.message,"error");projectJoin.disabled=false;}return;}
+    if(projectJoin){document.querySelector("#project-application-form").dataset.projectId=projectJoin.dataset.projectApply;document.querySelector("#project-application-title").textContent="Apply to join: "+(projectJoin.closest(".project-item")?.querySelector("h3")?.textContent||"this project");switchView("apply-project");return;}
     if(projectReview){projectReview.disabled=true;try{const id=document.querySelector('[data-workspace-view="project-collaboration"]').dataset.projectId;const result=await request("/api/workspace/projects/"+encodeURIComponent(id)+"/team/"+encodeURIComponent(projectReview.dataset.projectReview),{method:"PATCH",body:{status:projectReview.dataset.status}});alertMessage(result.message,"success");await openProjectSpace(id,"projects");}catch(error){alertMessage(error.message,"error");projectReview.disabled=false;}return;}
     const connect = event.target.closest("[data-connect]");
     const communityOpen = event.target.closest("[data-community-open]");
