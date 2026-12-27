@@ -152,7 +152,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
        FROM linkup.projects p
        JOIN linkup.users u ON u.id = p.owner_user_id AND u.status = 'active'
        LEFT JOIN linkup.member_profiles mp ON mp.user_id = p.owner_user_id
-       WHERE p.visibility = 'public' AND p.status = 'open' AND p.owner_user_id <> $1
+       WHERE p.visibility = 'public' AND p.status = 'open' AND p.archived_at IS NULL AND p.owner_user_id <> $1
          AND ($2 = '' OR concat_ws(' ', p.title, p.summary, p.description, array_to_string(p.skills_needed, ' '))
            ILIKE '%' || $2 || '%')
        ORDER BY p.created_at DESC LIMIT 40`,
@@ -280,9 +280,12 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const manager=await getProjectManager(id.data,req.auth.user_id);
     if(!manager) return res.status(404).json({error:"Project not found."});
     if(!manager.can_manage) return res.status(403).json({error:"You do not have permission to invite team members."});
+    if(parsed.data.role==="co_lead" && !manager.is_owner) return res.status(403).json({error:"Only the project owner can invite a co-lead."});
     if(parsed.data.userId===req.auth.user_id) return res.status(400).json({error:"You cannot invite yourself."});
     const target=await pool.query("SELECT id FROM linkup.users WHERE lower(username)=lower($1) AND status='active'",[parsed.data.username]);
     if(!target.rowCount) return res.status(404).json({error:"Member not found."});
+    const activeMember=await pool.query("SELECT 1 FROM linkup.project_team_members WHERE project_id=$1 AND user_id=$2 AND membership_status='active'",[id.data,target.rows[0].id]);
+    if(activeMember.rowCount) return res.status(409).json({error:"This member is already on the project team."});
     if(target.rows[0].id===req.auth.user_id) return res.status(400).json({error:"You cannot invite yourself."});
     const result=await pool.query("INSERT INTO linkup.project_invitations(project_id,inviter_user_id,invitee_user_id,role,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(project_id,invitee_user_id) DO UPDATE SET inviter_user_id=EXCLUDED.inviter_user_id,role=EXCLUDED.role,status='pending',updated_at=now() RETURNING id",[id.data,req.auth.user_id,target.rows[0].id,parsed.data.role]);
     await pool.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_invitation','Project team invitation','You have been invited to join a project team.',$3)",[target.rows[0].id,req.auth.user_id,id.data]);
@@ -302,7 +305,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
       await client.query("BEGIN");
       const inv=await client.query("UPDATE linkup.project_invitations SET status=$1,updated_at=now() WHERE id=$2 AND invitee_user_id=$3 AND status='pending' RETURNING project_id,role",[parsed.data.status,id.data,req.auth.user_id]);
       if(!inv.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Invitation not found or already handled."});}
-      if(parsed.data.status==="accepted") await client.query("INSERT INTO linkup.project_team_members(project_id,user_id,membership_status,role) VALUES($1,$2,'active',$3) ON CONFLICT(project_id,user_id) DO UPDATE SET membership_status='active',role=EXCLUDED.role,updated_at=now()",[inv.rows[0].project_id,req.auth.user_id,inv.rows[0].role]);
+      if(parsed.data.status==="accepted") await client.query("INSERT INTO linkup.project_team_members(project_id,user_id,membership_status,role) VALUES($1,$2,'active',$3) ON CONFLICT(project_id,user_id) DO UPDATE SET membership_status='active',role=CASE WHEN linkup.project_team_members.membership_status='active' THEN linkup.project_team_members.role ELSE EXCLUDED.role END,updated_at=now()",[inv.rows[0].project_id,req.auth.user_id,inv.rows[0].role]);
       await client.query("COMMIT");res.json({message:parsed.data.status==="accepted"?"Invitation accepted. You are now on the project team.":"Invitation declined."});
     }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }));
@@ -414,6 +417,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     const manager=await getProjectManager(id.data,req.auth.user_id);
     if(!manager) return res.status(404).json({error:"Project not found."});
     if(!manager.is_owner) return res.status(403).json({error:"Only the project owner can change project lifecycle."});
+    if(parsed.data.archived && parsed.data.status!=="completed") return res.status(400).json({error:"Archived projects must be completed. Reopen the project before changing its status."});
     const result=await pool.query("UPDATE linkup.projects SET status=$1,archived_at=CASE WHEN $2 THEN COALESCE(archived_at,now()) ELSE NULL END,updated_at=now() WHERE id=$3 RETURNING id,status,archived_at",[parsed.data.status,parsed.data.archived,id.data]);
     res.json({project:result.rows[0],message:parsed.data.archived?"Project archived.":"Project status updated."});
   }));
@@ -662,8 +666,8 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
 
   router.get("/notifications", asyncRoute(async (req, res) => {
     const result = await pool.query(
-      `SELECT id, notification_type, title, body, resource_id, read_at, created_at
-       FROM linkup.notifications WHERE user_id = $1 AND notification_type <> 'direct_message' ORDER BY created_at DESC LIMIT 50`,
+      `SELECT n.id, n.notification_type, n.title, CASE WHEN n.notification_type='project_team_message' AND NOT (EXISTS (SELECT 1 FROM linkup.projects p WHERE p.id=n.resource_id AND p.owner_user_id=$1) OR EXISTS (SELECT 1 FROM linkup.project_team_members tm WHERE tm.project_id=n.resource_id AND tm.user_id=$1 AND tm.membership_status='active')) THEN 'A project team message was sent.' ELSE n.body END AS body, n.resource_id, n.read_at, n.created_at
+       FROM linkup.notifications n WHERE n.user_id = $1 AND n.notification_type <> 'direct_message' ORDER BY n.created_at DESC LIMIT 50`,
       [req.auth.user_id]
     );
     res.json({ notifications: result.rows });
@@ -1032,7 +1036,7 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
         await client.query(
           `INSERT INTO linkup.community_members(community_id,user_id,role,membership_status)
            VALUES($1,$2,'member','active')
-           ON CONFLICT(community_id,user_id) DO UPDATE SET role='member',membership_status='active',joined_at=now()`,
+           ON CONFLICT(community_id,user_id) DO UPDATE SET membership_status='active',joined_at=COALESCE(linkup.community_members.joined_at,now())`,
           [invitation.rows[0].community_id,req.auth.user_id]);
       }
       await client.query("UPDATE linkup.community_invitations SET status=$1,responded_at=now() WHERE id=$2",
