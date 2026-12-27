@@ -843,7 +843,7 @@
   document.addEventListener("keydown",event=>{
     const menu=$(".community-post-actions .community-post-menu:not([hidden])");
     if(!menu)return;
-    const items=$('[role="menuitem"]',menu);
+    const items=$$('[role="menuitem"]',menu);
     const index=items.indexOf(document.activeElement);
     if(event.key==="Escape"){
       event.preventDefault();
