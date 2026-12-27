@@ -209,7 +209,7 @@
       }
       form.elements.discoverable.checked = Boolean(p.discoverable);
       window.LINKUP_AVATAR.setImage($("#profile-photo-current"), p.display_name || currentUser.username, p.profile_photo_url ? API + p.profile_photo_url : "", p.user_id);
-      $("#profile-photo-remove").hidden = !p.profile_photo_url;
+      $("#profile-photo-remove").hidden = !p.has_profile_photo;
       form.elements.openToCollaborate.checked = Boolean(p.open_to_collaborate);
       if (!$("#profile-inline-preview").hidden) renderInlineProfilePreview();
     } catch (error) {
@@ -838,7 +838,7 @@
       profile={...profile,profile_photo_url:result.profile_photo_url};
       window.LINKUP_AVATAR.setImage($("#profile-photo-current"),profile.display_name||currentUser.username,result.profile_photo_url?API+result.profile_photo_url:"",profile.user_id);
       window.LINKUP_AVATAR.setImage($("#profile-preview-avatar"),profile.display_name||currentUser.username,result.profile_photo_url?API+result.profile_photo_url:"",profile.user_id);
-      $("#profile-photo-remove").hidden=!result.profile_photo_url;
+      $("#profile-photo-remove").hidden=!result.has_profile_photo;
       status.textContent=result.message;
       alertMessage(result.message,"success");
     } catch(error){status.textContent=error.message;alertMessage(error.message,"error");}
