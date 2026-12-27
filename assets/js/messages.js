@@ -146,6 +146,16 @@
     if (options.forceBottom || wasAtBottom) container.scrollTop = container.scrollHeight;
     else container.scrollTop = previousScrollTop;
   }
+  async function openMemberProfile(member) {
+    if (!member?.user_id) return;
+    const data = await request("/api/workspace/members/" + encodeURIComponent(member.user_id) + "/profile");
+    const p = data.profile || {}, box = $("#member-profile-content");
+    box.textContent = "";
+    [["Name",p.display_name || p.username],["Username","@" + (p.username || "")],["Headline",p.headline],["About",p.bio],["Location",[p.city,p.country].filter(Boolean).join(", ")],["Skills",Array.isArray(p.skills)?p.skills.join(", "):""]].forEach(([label,value]) => {
+      if(value){const line=document.createElement("p");const strong=document.createElement("strong");strong.textContent=label+": ";line.append(strong,document.createTextNode(value));box.append(line);}
+    });
+    $("#member-profile-modal").hidden = false;
+  }
   async function openConversation(id) {
     ++state.threadRequest;
     state.activeId = id;
@@ -155,6 +165,10 @@
     $("#active-contact-name").textContent = name;
     $("#active-contact-meta").textContent = c ? ("@" + c.username) : "";
     $("#active-contact-avatar").textContent = initials(name);
+    $("#active-contact-name").disabled = !c;
+    $("#active-contact-avatar").disabled = !c;
+    $("#active-contact-name").setAttribute("aria-label", c ? "View " + name + "'s profile" : "No member selected");
+    $("#active-contact-avatar").setAttribute("aria-label", c ? "View " + name + "'s profile" : "No member selected");
     $("#chat-block-action").textContent = c && c.is_blocked ? "Unblock member" : "Block member";
     $("#message-compose").hidden = Boolean(c && c.is_blocked);
     if (c && c.is_blocked) status("Messaging is blocked between these accounts.", "info");
@@ -570,13 +584,7 @@
     $("#member-context-menu").hidden = true;
     try {
       if (action === "open") await openConversation(member.id);
-      if (action === "profile") {
-        const data = await request("/api/workspace/members/" + encodeURIComponent(member.user_id) + "/profile");
-        const p = data.profile || {}, box = $("#member-profile-content");
-        box.textContent = "";
-        [["Name",p.display_name || p.username],["Username","@" + (p.username || "")],["Headline",p.headline],["About",p.bio],["Location",[p.city,p.country].filter(Boolean).join(", ")],["Skills",Array.isArray(p.skills)?p.skills.join(", "):""]].forEach(([label,value]) => { if(value){const line=document.createElement("p");const strong=document.createElement("strong");strong.textContent=label+": ";line.append(strong,document.createTextNode(value));box.append(line);} });
-        $("#member-profile-modal").hidden = false;
-      }
+      if (action === "profile") await openMemberProfile(member);
       if (action === "block") {
         if (!confirm(member.is_blocked ? "Unblock this member?" : "Block this member?")) return;
         await request("/api/messages/blocks/" + encodeURIComponent(member.user_id), {method:member.is_blocked ? "DELETE" : "POST"});
@@ -586,6 +594,12 @@
     } catch(error) { status(error.message,"error"); }
   });
   $("#member-profile-close").addEventListener("click", () => { $("#member-profile-modal").hidden = true; });
+  $("#active-contact-name").addEventListener("click", () => {
+    if (state.activeUser) openMemberProfile(state.activeUser).catch(error => status(error.message,"error"));
+  });
+  $("#active-contact-avatar").addEventListener("click", () => {
+    if (state.activeUser) openMemberProfile(state.activeUser).catch(error => status(error.message,"error"));
+  });
   $("#member-search-results").addEventListener("click", (event) => {
     const button = event.target.closest("[data-start-conversation]");
     if (button) startConversation(button.dataset.startConversation).catch(e => status(e.message,"error"));
@@ -680,6 +694,8 @@
     $("#active-contact-name").textContent = "Choose a conversation";
     $("#active-contact-meta").textContent = "Your direct conversations appear here.";
     $("#active-contact-avatar").textContent = "?";
+    $("#active-contact-name").disabled = true;
+    $("#active-contact-avatar").disabled = true;
     $("#message-compose").hidden = true;
     $("#message-thread").innerHTML = '<div class="message-empty"><span class="empty-chat-icon">↗</span><strong>Your conversations, in one place</strong><span>Select a chat to open the conversation.</span></div>';
     renderConversations();
