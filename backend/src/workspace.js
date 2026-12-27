@@ -21,7 +21,9 @@ const projectSchema = z.object({
   description: z.string().trim().max(2000).default(""),
   status: z.enum(["draft", "open"]).default("draft"),
   visibility: z.enum(["private", "public"]).default("private"),
-  skillsNeeded: z.array(z.string().trim().min(1).max(40)).max(20).default([])
+  skillsNeeded: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+  objective: z.string().trim().max(1200).default(""),
+  expectedOutcome: z.string().trim().max(1200).default("")
 }).strict();
 
 const communitySchema = z.object({
@@ -173,6 +175,218 @@ function createWorkspaceRouter({ pool, requireAuth, asyncRoute, audit }) {
     res.status(201).json({ project: result.rows[0], message: "Project created." });
   }));
 
+
+
+
+  // Phase 2.4 — structured applications, invitations, roles, milestones and ownership records.
+  const applicationSchema = z.object({
+    motivation: z.string().trim().min(20).max(2000),
+    skills: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+    experience: z.string().trim().max(2000).default(""),
+    contribution: z.string().trim().min(10).max(2000)
+  }).strict();
+  const inviteSchema = z.object({ userId: z.string().uuid(), role: z.enum(["member","co_lead"]).default("member") }).strict();
+  const milestoneSchema = z.object({
+    title: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(1000).default(""),
+    dueDate: z.string().date().nullable().optional(),
+    status: z.enum(["not_started","in_progress","completed"]).default("not_started")
+  }).strict();
+  const acknowledgementSchema = z.object({
+    version: z.literal("1"),
+    accepted: z.literal(true)
+  }).strict();
+
+  async function getProjectManager(projectId,userId) {
+    const result=await pool.query(
+      "SELECT p.owner_user_id, (p.owner_user_id=$2) AS is_owner, COALESCE(tm.role,'') AS role FROM linkup.projects p LEFT JOIN linkup.project_team_members tm ON tm.project_id=p.id AND tm.user_id=$2 AND tm.membership_status='active' WHERE p.id=$1",
+      [projectId,userId]
+    );
+    const row=result.rows[0];
+    return row ? {...row, can_manage: row.is_owner || row.role==="co_lead"} : null;
+  }
+
+  router.post("/projects/:id/applications", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id), parsed=applicationSchema.safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Complete the application fields. Motivation must be at least 20 characters and contribution at least 10."});
+    const project=await pool.query("SELECT id,owner_user_id FROM linkup.projects WHERE id=$1 AND visibility='public' AND status='open'",[id.data]);
+    if(!project.rowCount) return res.status(404).json({error:"This project is not accepting applications."});
+    if(project.rows[0].owner_user_id===req.auth.user_id) return res.status(409).json({error:"You cannot apply to your own project."});
+    const member=await pool.query("SELECT membership_status FROM linkup.project_team_members WHERE project_id=$1 AND user_id=$2",[id.data,req.auth.user_id]);
+    if(member.rows[0]?.membership_status==="active") return res.status(409).json({error:"You are already a member of this project."});
+    const existing=await pool.query("SELECT id,status FROM linkup.project_applications WHERE project_id=$1 AND applicant_user_id=$2",[id.data,req.auth.user_id]);
+    if(existing.rows[0]?.status==="submitted") return res.status(409).json({error:"You already have an application under review."});
+    const a=parsed.data;
+    const result=await pool.query(
+      "INSERT INTO linkup.project_applications(project_id,applicant_user_id,motivation,skills,experience,proposed_contribution,status) VALUES($1,$2,$3,$4,$5,$6,'submitted') ON CONFLICT(project_id,applicant_user_id) DO UPDATE SET motivation=EXCLUDED.motivation,skills=EXCLUDED.skills,experience=EXCLUDED.experience,proposed_contribution=EXCLUDED.proposed_contribution,status='submitted',reviewed_at=NULL,updated_at=now() RETURNING id,status",
+      [id.data,req.auth.user_id,a.motivation,a.skills,a.experience,a.contribution]
+    );
+    await pool.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_application','New project application','A member applied to join your project.',$3)",[project.rows[0].owner_user_id,req.auth.user_id,id.data]);
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:project.rows[0].owner_user_id,eventType:"workspace.project_application_submitted",req,metadata:{project_id:id.data,application_id:result.rows[0].id}});
+    res.status(201).json({application:result.rows[0],message:"Your application has been submitted."});
+  }));
+
+  router.get("/projects/:id/applications", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid project."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.is_owner) return res.status(403).json({error:"Only the project owner can review applications."});
+    const result=await pool.query(
+      "SELECT a.id,a.applicant_user_id,a.motivation,a.skills,a.experience,a.proposed_contribution,a.status,a.created_at,a.reviewed_at,COALESCE(mp.display_name,u.username) AS applicant_name,u.username FROM linkup.project_applications a JOIN linkup.users u ON u.id=a.applicant_user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE a.project_id=$1 ORDER BY CASE a.status WHEN 'submitted' THEN 0 ELSE 1 END,a.created_at DESC",
+      [id.data]
+    );
+    res.set("Cache-Control","no-store");res.json({applications:result.rows});
+  }));
+
+  router.patch("/projects/:id/applications/:applicationId", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id), appId=z.string().uuid().safeParse(req.params.applicationId);
+    const parsed=z.object({status:z.enum(["accepted","declined"])}).strict().safeParse(req.body);
+    if(!id.success||!appId.success||!parsed.success) return res.status(400).json({error:"Invalid application review."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.is_owner) return res.status(403).json({error:"Only the project owner can decide applications."});
+    const client=await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const updated=await client.query("UPDATE linkup.project_applications SET status=$1,reviewed_at=now(),updated_at=now() WHERE id=$2 AND project_id=$3 AND status='submitted' RETURNING applicant_user_id",[parsed.data.status,appId.data,id.data]);
+      if(!updated.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Application is no longer awaiting review."});}
+      if(parsed.data.status==="accepted"){
+        await client.query("INSERT INTO linkup.project_team_members(project_id,user_id,membership_status,role) VALUES($1,$2,'active','member') ON CONFLICT(project_id,user_id) DO UPDATE SET membership_status='active',role='member',updated_at=now()",[id.data,updated.rows[0].applicant_user_id]);
+      }
+      await client.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,$3,$4,$5,$6)",[updated.rows[0].applicant_user_id,req.auth.user_id,parsed.data.status==="accepted"?"project_application_accepted":"project_application_declined",parsed.data.status==="accepted"?"Project application accepted":"Project application update",parsed.data.status==="accepted"?"Your application was accepted. You can now access the project team space.":"Your project application was declined.",id.data]);
+      await client.query("COMMIT");
+      await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:updated.rows[0].applicant_user_id,eventType:"workspace.project_application_reviewed",req,metadata:{project_id:id.data,application_id:appId.data,status:parsed.data.status}});
+      res.json({message:parsed.data.status==="accepted"?"Applicant approved and added to the team.":"Application declined."});
+    } catch(error){await client.query("ROLLBACK");throw error;} finally{client.release();}
+  }));
+
+  router.delete("/projects/:id/applications/:applicationId", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),appId=z.string().uuid().safeParse(req.params.applicationId);
+    if(!id.success||!appId.success) return res.status(400).json({error:"Invalid application."});
+    const result=await pool.query("UPDATE linkup.project_applications SET status='withdrawn',updated_at=now() WHERE id=$1 AND project_id=$2 AND applicant_user_id=$3 AND status='submitted' RETURNING id",[appId.data,id.data,req.auth.user_id]);
+    if(!result.rowCount) return res.status(404).json({error:"An active application was not found."});
+    res.json({message:"Application withdrawn."});
+  }));
+
+  router.post("/projects/:id/invitations", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),parsed=inviteSchema.safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Invalid invitation."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.can_manage) return res.status(403).json({error:"You do not have permission to invite team members."});
+    if(parsed.data.userId===req.auth.user_id) return res.status(400).json({error:"You cannot invite yourself."});
+    const target=await pool.query("SELECT id FROM linkup.users WHERE id=$1 AND status='active'",[parsed.data.userId]);
+    if(!target.rowCount) return res.status(404).json({error:"Member not found."});
+    const result=await pool.query("INSERT INTO linkup.project_invitations(project_id,inviter_user_id,invitee_user_id,role,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(project_id,invitee_user_id) DO UPDATE SET inviter_user_id=EXCLUDED.inviter_user_id,role=EXCLUDED.role,status='pending',updated_at=now() RETURNING id",[id.data,req.auth.user_id,parsed.data.userId,parsed.data.role]);
+    await pool.query("INSERT INTO linkup.notifications(user_id,actor_user_id,notification_type,title,body,resource_id) VALUES($1,$2,'project_invitation','Project team invitation','You have been invited to join a project team.',$3)",[parsed.data.userId,req.auth.user_id,id.data]);
+    res.status(201).json({invitationId:result.rows[0].id,message:"Invitation sent."});
+  }));
+
+  router.get("/project-invitations", asyncRoute(async(req,res)=>{
+    const result=await pool.query("SELECT i.id,i.project_id,i.role,i.status,i.created_at,p.title,COALESCE(mp.display_name,u.username) AS inviter_name FROM linkup.project_invitations i JOIN linkup.projects p ON p.id=i.project_id JOIN linkup.users u ON u.id=i.inviter_user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE i.invitee_user_id=$1 AND i.status='pending' ORDER BY i.created_at DESC",[req.auth.user_id]);
+    res.set("Cache-Control","no-store");res.json({invitations:result.rows});
+  }));
+
+  router.patch("/project-invitations/:id", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),parsed=z.object({status:z.enum(["accepted","declined"])}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Invalid invitation response."});
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const inv=await client.query("UPDATE linkup.project_invitations SET status=$1,updated_at=now() WHERE id=$2 AND invitee_user_id=$3 AND status='pending' RETURNING project_id,role",[parsed.data.status,id.data,req.auth.user_id]);
+      if(!inv.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Invitation not found or already handled."});}
+      if(parsed.data.status==="accepted") await client.query("INSERT INTO linkup.project_team_members(project_id,user_id,membership_status,role) VALUES($1,$2,'active',$3) ON CONFLICT(project_id,user_id) DO UPDATE SET membership_status='active',role=EXCLUDED.role,updated_at=now()",[inv.rows[0].project_id,req.auth.user_id,inv.rows[0].role]);
+      await client.query("COMMIT");res.json({message:parsed.data.status==="accepted"?"Invitation accepted. You are now on the project team.":"Invitation declined."});
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+  }));
+
+  router.patch("/projects/:id/team/:userId/role", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),userId=z.string().uuid().safeParse(req.params.userId);
+    const parsed=z.object({role:z.enum(["member","co_lead"])}).strict().safeParse(req.body);
+    if(!id.success||!userId.success||!parsed.success) return res.status(400).json({error:"Invalid team role."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.is_owner) return res.status(403).json({error:"Only the project owner can assign team roles."});
+    const updated=await pool.query("UPDATE linkup.project_team_members SET role=$1,updated_at=now() WHERE project_id=$2 AND user_id=$3 AND membership_status='active' RETURNING user_id",[parsed.data.role,id.data,userId.data]);
+    if(!updated.rowCount) return res.status(404).json({error:"Active team member not found."});
+    await audit(pool,{actorUserId:req.auth.user_id,subjectUserId:userId.data,eventType:"workspace.project_team_role_changed",req,metadata:{project_id:id.data,role:parsed.data.role}});
+    res.json({message:"Team role updated."});
+  }));
+
+  router.get("/projects/:id/milestones", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid project."});
+    const access=await getProjectAccess(id.data,req.auth.user_id);
+    if(!access) return res.status(404).json({error:"Project not found."});
+    if(!access.can_access) return res.status(403).json({error:"Only project team members can view milestones."});
+    const result=await pool.query("SELECT id,title,description,due_date,status,created_at,updated_at FROM linkup.project_milestones WHERE project_id=$1 ORDER BY due_date NULLS LAST,created_at",[id.data]);
+    res.json({milestones:result.rows});
+  }));
+
+  router.post("/projects/:id/milestones", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),parsed=milestoneSchema.safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Check the milestone details."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.can_manage) return res.status(403).json({error:"Only the owner or a co-lead can manage milestones."});
+    const m=parsed.data;
+    const result=await pool.query("INSERT INTO linkup.project_milestones(project_id,created_by,title,description,due_date,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,title,description,due_date,status,created_at,updated_at",[id.data,req.auth.user_id,m.title,m.description,m.dueDate||null,m.status]);
+    res.status(201).json({milestone:result.rows[0],message:"Milestone created."});
+  }));
+
+  router.patch("/projects/:id/milestones/:milestoneId", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),mid=z.string().uuid().safeParse(req.params.milestoneId),parsed=milestoneSchema.safeParse(req.body);
+    if(!id.success||!mid.success||!parsed.success) return res.status(400).json({error:"Check the milestone details."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.can_manage) return res.status(403).json({error:"Only the owner or a co-lead can update milestones."});
+    const m=parsed.data;
+    const result=await pool.query("UPDATE linkup.project_milestones SET title=$1,description=$2,due_date=$3,status=$4,updated_at=now() WHERE id=$5 AND project_id=$6 RETURNING id,title,description,due_date,status,created_at,updated_at",[m.title,m.description,m.dueDate||null,m.status,mid.data,id.data]);
+    if(!result.rowCount) return res.status(404).json({error:"Milestone not found."});
+    res.json({milestone:result.rows[0],message:"Milestone updated."});
+  }));
+
+  router.delete("/projects/:id/milestones/:milestoneId", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),mid=z.string().uuid().safeParse(req.params.milestoneId);
+    if(!id.success||!mid.success) return res.status(400).json({error:"Invalid milestone."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.can_manage) return res.status(403).json({error:"Only the owner or a co-lead can remove milestones."});
+    const result=await pool.query("DELETE FROM linkup.project_milestones WHERE id=$1 AND project_id=$2 RETURNING id",[mid.data,id.data]);
+    if(!result.rowCount) return res.status(404).json({error:"Milestone not found."});
+    res.json({message:"Milestone removed."});
+  }));
+
+  router.post("/projects/:id/ownership-acknowledgements", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),parsed=acknowledgementSchema.safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Confirm the ownership acknowledgement."});
+    const access=await getProjectAccess(id.data,req.auth.user_id);
+    if(!access) return res.status(404).json({error:"Project not found."});
+    if(!access.can_access) return res.status(403).json({error:"Only project team members can acknowledge project terms."});
+    await pool.query("INSERT INTO linkup.project_ownership_acknowledgements(project_id,user_id,version) VALUES($1,$2,$3) ON CONFLICT(project_id,user_id,version) DO NOTHING",[id.data,req.auth.user_id,parsed.data.version]);
+    res.status(201).json({message:"Acknowledgement recorded. This records acceptance of the displayed project ownership terms; it is not a substitute for a separate legal agreement."});
+  }));
+
+  router.get("/projects/:id/ownership-acknowledgements", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id);
+    if(!id.success) return res.status(400).json({error:"Invalid project."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.is_owner) return res.status(403).json({error:"Only the project owner can view acknowledgement records."});
+    const result=await pool.query("SELECT a.user_id,a.version,a.acknowledged_at,COALESCE(mp.display_name,u.username) AS member_name,u.username FROM linkup.project_ownership_acknowledgements a JOIN linkup.users u ON u.id=a.user_id LEFT JOIN linkup.member_profiles mp ON mp.user_id=u.id WHERE a.project_id=$1 ORDER BY a.acknowledged_at",[id.data]);
+    res.json({acknowledgements:result.rows});
+  }));
+
+  router.patch("/projects/:id/lifecycle", asyncRoute(async(req,res)=>{
+    const id=z.string().uuid().safeParse(req.params.id),parsed=z.object({status:z.enum(["open","in_progress","paused","completed"]),archived:z.boolean().default(false)}).strict().safeParse(req.body);
+    if(!id.success||!parsed.success) return res.status(400).json({error:"Invalid project status."});
+    const manager=await getProjectManager(id.data,req.auth.user_id);
+    if(!manager) return res.status(404).json({error:"Project not found."});
+    if(!manager.is_owner) return res.status(403).json({error:"Only the project owner can change project lifecycle."});
+    const result=await pool.query("UPDATE linkup.projects SET status=$1,archived_at=CASE WHEN $2 THEN COALESCE(archived_at,now()) ELSE NULL END,updated_at=now() WHERE id=$3 RETURNING id,status,archived_at",[parsed.data.status,parsed.data.archived,id.data]);
+    res.json({project:result.rows[0],message:parsed.data.archived?"Project archived.":"Project status updated."});
+  }));
 
 
   // Project team membership and private team discussions.
