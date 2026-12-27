@@ -3,7 +3,8 @@
   const apiBase = String(window.LINKUP_API_BASE_URL || "").replace(/\/$/, "");
   const $ = (s) => document.querySelector(s);
   const shell = $("#messenger-shell");
-  const state = { conversations: [], activeId: null, activeUser: null, poll: null, threadRequest: 0, searchRequest: 0, filter: "all", imageObjectUrls: [] };
+  const state = { conversations: [], activeId: null, activeUser: null, poll: null, threadRequest: 0, threadInFlight: null, searchRequest: 0, filter: "all", imageObjectUrls: [] };
+  let summaryLoadPromise = null;
   let csrfToken = "";
   let searchTimer;
 
@@ -225,8 +226,9 @@
   }
   async function refreshThread(options = {}) {
     const conversationId = state.activeId;
-    if (!conversationId) return;
+    if (!conversationId || state.threadInFlight === conversationId) return;
     const requestId = ++state.threadRequest;
+    state.threadInFlight = conversationId;
     try {
       const data = await request("/api/messages/conversations/" + encodeURIComponent(conversationId) + "/messages");
       // Ignore late responses after the member switches to another conversation.
@@ -238,12 +240,19 @@
         status(error.message, "error");
         $("#message-thread").innerHTML = '<div class="message-empty message-load-error" role="alert"><strong>Could not load this conversation</strong><span>' + escapeHtml(error.message) + '</span><button type="button" class="btn btn-secondary" data-retry-thread>Try again</button></div>';
       }
+    } finally {
+      if (state.threadInFlight === conversationId) state.threadInFlight = null;
     }
   }
   async function loadConversationSummaryOnly() {
-    const data = await request("/api/messages/conversations");
-    state.conversations = data.conversations || [];
-    renderConversations();
+    if (summaryLoadPromise) return summaryLoadPromise;
+    summaryLoadPromise = (async () => {
+      const data = await request("/api/messages/conversations");
+      state.conversations = data.conversations || [];
+      renderConversations();
+    })();
+    try { await summaryLoadPromise; }
+    finally { summaryLoadPromise = null; }
   }
   async function startConversation(userId) {
     const data = await request("/api/messages/conversations", { method:"POST", body:{ userId } });
@@ -762,18 +771,21 @@
       pingPresence();
       state.presencePoll = setInterval(pingPresence, 30000);
       connectRealtime();
+      // Realtime delivers prompt updates; this slower poll is a recovery fallback.
+      // Refreshing the thread also refreshes the conversation list, so do not issue
+      // a second duplicate list request on every tick.
       state.poll = setInterval(() => {
         if (document.hidden) return;
-        loadConversationSummaryOnly().catch(() => {});
-        refreshThread().catch(() => {});
-      }, 6000);
+        if (state.activeId) refreshThread().catch(() => {});
+        else loadConversationSummaryOnly().catch(() => {});
+      }, 12000);
     } catch (error) { status(error.message, "error"); }
   }
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && !realtimeSocket) connectRealtime();
-    if (document.hidden || !state.activeId) return;
-    loadConversationSummaryOnly().catch(() => {});
-    refreshThread().catch(() => {});
+    if (document.hidden) return;
+    if (state.activeId) refreshThread().catch(() => {});
+    else loadConversationSummaryOnly().catch(() => {});
   });
   window.addEventListener("beforeunload", () => { if (state.poll) clearInterval(state.poll); if (state.presencePoll) clearInterval(state.presencePoll); clearTimeout(realtimeTimer); if (realtimeSocket) realtimeSocket.close(); });
   const legacyLogout = $("#logout-link");
