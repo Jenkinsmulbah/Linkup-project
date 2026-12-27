@@ -8,7 +8,7 @@
   <title>Collaboration | LINKUP</title>
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
-  <link rel="stylesheet" href="assets/css/workspace.css?v=20261226-22">
+  <link rel="stylesheet" href="assets/css/workspace.css?v=updates-notifications-1">
   <link rel="stylesheet" href="assets/css/messages.css?v=20261226-11">
   <link rel="stylesheet" href="assets/css/app-shell.css?v=mobile-natural-scroll-1">
 </head>
@@ -521,6 +521,10 @@
       <section data-workspace-view="notifications" hidden>
         <div class="app-section-links" aria-label="notifications sections"><button type="button" data-go-view="notifications">Recent activity</button><button type="button" data-go-view="announcements">Announcements</button></div>
         <div class="workspace-heading"><div><span class="eyebrow">UPDATES</span><h1>Notifications.</h1><p>Keep track of connection requests and workspace activity.</p></div></div>
+        <div class="notification-list-toolbar">
+          <span class="notification-list-hint">Your recent activity and connection requests.</span>
+          <button class="btn btn-secondary btn-small" type="button" data-clear-read-notifications>Clear all read</button>
+        </div>
         <div id="notification-results" class="notification-list"><div class="empty-state">Loading notifications…</div></div>
       </section>
 
@@ -574,6 +578,15 @@
     </section>
   </main>
 
+  <div id="notification-toast" class="notification-toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="notification-profile-dialog" class="notification-profile-dialog">
+    <div class="notification-profile-dialog-header">
+      <strong>Member profile</strong>
+      <button type="button" class="notification-profile-close" data-close-notification-profile aria-label="Close profile">×</button>
+    </div>
+    <div id="notification-profile-content"><div class="empty-state">Loading member profile…</div></div>
+  </dialog>
+
   <nav class="app-bottom-tabs" aria-label="Main navigation">
     <button class="app-bottom-tab active" type="button" data-view="discover" aria-current="page"><span class="app-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></span><span>Collaborate</span></button>
     <button class="app-bottom-tab" type="button" data-view="chats"><span class="app-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.8A2.5 2.5 0 0 1 4 13.5z"/><path d="M8 8h8M8 12h5"/></svg></span><span>Chats</span><span class="nav-count" id="message-count" hidden>0</span></button>
@@ -584,7 +597,7 @@
 
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=collaboration-default-chat-1" defer></script>
+  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=updates-notifications-1" defer></script>
   <script src="assets/js/messages.js?v=stage1-render-ack-1" defer></script>
 </body>
 </html>
