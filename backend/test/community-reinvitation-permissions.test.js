@@ -65,6 +65,13 @@ test("accepting an invitation resets a removed former moderator to member", asyn
   assert.ok(result.statements.some(item => item.sql.includes("role=CASE WHEN linkup.community_members.membership_status='removed' THEN 'member'")));
 });
 
+test("accepting an invitation resets a removed former administrator to member", async () => {
+  const result = await respondToInvitation({ priorMembershipStatus: "removed", priorRole: "admin" });
+  assert.equal(result.status, 200);
+  assert.equal(result.effectiveRole, "member");
+  assert.equal(result.effectiveStatus, "active");
+});
+
 test("accepting an invitation preserves role for a membership that was not removed", async () => {
   const result = await respondToInvitation({ priorMembershipStatus: "pending", priorRole: "member" });
   assert.equal(result.status, 200);
