@@ -666,3 +666,6 @@ html:has(.workspace-body){scroll-padding-top:72px;scroll-padding-bottom:calc(82p
  .notification-item .notification-actions .btn{flex:1;min-width:0;min-height:44px}
  .notification-toast{bottom:calc(82px + env(safe-area-inset-bottom,0px))}
 }
+
+.profile-photo-field{display:flex;align-items:center;gap:16px;margin:18px 0 4px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}.profile-photo-current{width:76px;height:76px;flex:0 0 76px;border-radius:50%;object-fit:cover;background:var(--surface)}.profile-photo-controls{display:grid;gap:7px;min-width:0}.profile-photo-controls>label{font-weight:800;font-size:.86rem}.profile-photo-controls input{max-width:100%;font-size:.78rem}.profile-preview-avatar{object-fit:cover}.notification-avatar{object-fit:cover}
+@media(max-width:720px){.profile-photo-field{align-items:flex-start}.profile-photo-current{width:64px;height:64px;flex-basis:64px}}

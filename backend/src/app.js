@@ -17,6 +17,7 @@ const { createWorkspaceRouter } = require("./workspace");
 const { createMessagesRouter } = require("./messages");
 const { isAtLeast18 } = require("./age-eligibility");
 const { generateTotpSecret, verifyTotp, encryptSecret, decryptSecret, recoveryCode, provisioningUri } = require("./mfa");
+const { getProfilePhoto } = require("./profile-storage");
 
 const app = express();
 app.disable("x-powered-by");
@@ -33,6 +34,7 @@ app.use(cors({
   allowedHeaders: ["Content-Type", "X-CSRF-Token", "X-File-Name", "X-File-Type", "X-Client-Request-ID"]
 }));
 app.use("/api/messages", express.raw({ type: "application/octet-stream", limit: "5mb" }));
+app.use("/api/workspace/profile/photo", express.raw({ type: "application/octet-stream", limit: "5mb" }));
 app.use(express.json({ limit: "16kb", strict: true }));
 app.use(cookieParser());
 
@@ -192,6 +194,28 @@ app.get("/api/public/people", asyncRoute(async (req, res) => {
   );
   res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
   res.json({ people: result.rows });
+}));
+
+
+app.get("/api/public/people/:id/avatar", asyncRoute(async (req, res) => {
+  const id = z.string().uuid().safeParse(req.params.id);
+  if (!id.success) return res.sendStatus(404);
+  const found = await pool.query(
+    "SELECT mp.profile_photo_key FROM linkup.member_profiles mp JOIN linkup.users u ON u.id=mp.user_id WHERE mp.user_id=$1 AND mp.discoverable=true AND u.status='active' AND mp.profile_photo_key IS NOT NULL LIMIT 1",
+    [id.data]
+  );
+  if (!found.rowCount) return res.sendStatus(404);
+  try {
+    const photo = await getProfilePhoto(found.rows[0].profile_photo_key);
+    res.set("Content-Type", photo.ContentType || "image/webp");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+    if (photo.ContentLength) res.set("Content-Length", String(photo.ContentLength));
+    photo.Body.pipe(res);
+  } catch (error) {
+    if (error.name === "NoSuchKey" || error.$metadata?.httpStatusCode === 404) return res.sendStatus(404);
+    throw error;
+  }
 }));
 
 app.get("/api/public/people/:id", asyncRoute(async (req, res) => {

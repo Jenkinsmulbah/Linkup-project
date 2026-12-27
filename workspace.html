@@ -8,7 +8,7 @@
   <title>Collaboration | LINKUP</title>
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/site.css">
-  <link rel="stylesheet" href="assets/css/workspace.css?v=updates-notifications-1">
+  <link rel="stylesheet" href="assets/css/workspace.css?v=profile-photo-1">
   <link rel="stylesheet" href="assets/css/messages.css?v=20261226-11">
   <link rel="stylesheet" href="assets/css/app-shell.css?v=mobile-natural-scroll-1">
 </head>
@@ -184,7 +184,7 @@
       <section data-workspace-view="member-profile" hidden>
         <div class="workspace-heading"><div><button class="content-back-link" type="button" id="member-profile-back">← Back to community members</button><span class="eyebrow">COMMUNITY MEMBER</span><h1 id="member-profile-name">Member profile</h1><p id="member-profile-headline">Loading profile…</p></div></div>
         <article class="profile-preview-card workspace-panel" id="member-profile-card">
-          <div class="profile-preview-identity"><div class="profile-preview-avatar" id="member-profile-avatar">M</div><div><h2 id="member-profile-display-name">Member</h2><p id="member-profile-location"></p><small id="member-profile-username"></small></div></div>
+          <div class="profile-preview-identity"><img class="profile-preview-avatar" id="member-profile-avatar" alt="Member profile photo"><div><h2 id="member-profile-display-name">Member</h2><p id="member-profile-location"></p><small id="member-profile-username"></small></div></div>
           <div class="profile-preview-section" id="member-profile-about-wrap"><h3>About</h3><p id="member-profile-about"></p></div>
           <div class="profile-preview-section" id="member-profile-skills-wrap"><h3>Skills</h3><div class="profile-preview-tags" id="member-profile-skills"></div></div>
           <div class="profile-preview-section" id="member-profile-interests-wrap"><h3>Interests</h3><div class="profile-preview-tags" id="member-profile-interests"></div></div>
@@ -209,13 +209,14 @@
             <label class="full-field">Interests <span class="field-hint">Separate items with commas (maximum 20).</span><input name="interests" placeholder="Cybersecurity, chemistry, education"></label>
             <label class="full-field">Goals <span class="field-hint">Separate items with commas (maximum 10).</span><input name="goals" placeholder="Build a useful product, find a research partner"></label>
           </div>
+          <div class="profile-photo-field full-field"><img id="profile-photo-current" class="profile-photo-current" alt="Your current profile photo"><div class="profile-photo-controls"><label for="profile-photo-input">Profile photo</label><input id="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp"><small class="field-hint">JPEG, PNG or WebP. Maximum 5 MB. Your photo is displayed when your profile is discoverable.</small><button class="btn btn-secondary btn-small" id="profile-photo-remove" type="button" hidden>Remove photo</button><span id="profile-photo-status" class="field-hint" role="status"></span></div></div>
           <div class="form-options"><label class="check-option"><input type="checkbox" name="discoverable" checked> Allow other members to discover my profile</label><label class="check-option"><input type="checkbox" name="openToCollaborate" checked> Open to collaboration</label></div>
           <div class="form-footer"><span class="field-hint">Your exact location is not collected or displayed by this profile.</span><div class="card-actions"><button class="btn btn-secondary" type="button" id="profile-preview-button" aria-expanded="false" aria-controls="profile-inline-preview">Preview profile</button><button class="btn btn-primary" type="submit">Save profile</button></div></div>
         </form>
         <section id="profile-inline-preview" class="profile-inline-preview workspace-panel" hidden aria-live="polite">
           <div class="profile-preview-heading"><div><span class="eyebrow">LIVE PREVIEW</span><h2>How your profile will appear</h2><p>This preview updates from the form, including changes you have not saved yet.</p></div><span class="profile-preview-badge">Preview</span></div>
           <article class="profile-preview-card">
-            <div class="profile-preview-identity"><div class="profile-preview-avatar" id="profile-preview-avatar">M</div><div><h3 id="profile-preview-name">Your name</h3><p id="profile-preview-headline">Your headline</p><small id="profile-preview-location"></small></div></div>
+            <div class="profile-preview-identity"><img class="profile-preview-avatar" id="profile-preview-avatar" alt="Your profile photo"><div><h3 id="profile-preview-name">Your name</h3><p id="profile-preview-headline">Your headline</p><small id="profile-preview-location"></small></div></div>
             <div class="profile-preview-section" id="profile-preview-about-wrap"><h4>About</h4><p id="profile-preview-about"></p></div>
             <div class="profile-preview-section" id="profile-preview-skills-wrap"><h4>Skills</h4><div class="profile-preview-tags" id="profile-preview-skills"></div></div>
             <div class="profile-preview-section" id="profile-preview-interests-wrap"><h4>Interests</h4><div class="profile-preview-tags" id="profile-preview-interests"></div></div>
@@ -597,7 +598,7 @@
 
   <script src="assets/js/site.js"></script>
   <script src="assets/js/auth-config.js"></script>
-  <script src="assets/js/avatar.js?v=20261226-1"></script><script src="assets/js/workspace-client.js?v=updates-notifications-1" defer></script>
+  <script src="assets/js/avatar.js?v=profile-photo-1"></script><script src="assets/js/workspace-client.js?v=profile-photo-1" defer></script>
   <script src="assets/js/messages.js?v=stage1-render-ack-1" defer></script>
 </body>
 </html>

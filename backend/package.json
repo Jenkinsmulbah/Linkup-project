@@ -11,6 +11,7 @@
     "bootstrap:owner": "node scripts/bootstrap-owner.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.922.0",
     "argon2": "0.44.0",
     "cookie-parser": "1.4.7",
     "cors": "2.8.5",

@@ -208,6 +208,8 @@
         form.elements[field].value = Array.isArray(p[key]) ? p[key].join(", ") : "";
       }
       form.elements.discoverable.checked = Boolean(p.discoverable);
+      window.LINKUP_AVATAR.setImage($("#profile-photo-current"), p.display_name || currentUser.username, p.profile_photo_url ? API + p.profile_photo_url : "", p.user_id);
+      $("#profile-photo-remove").hidden = !p.has_profile_photo;
       form.elements.openToCollaborate.checked = Boolean(p.open_to_collaborate);
       if (!$("#profile-inline-preview").hidden) renderInlineProfilePreview();
     } catch (error) {
@@ -557,7 +559,9 @@
     if (!rows.length) { target.innerHTML = '<div class="empty-state">No notifications yet. Updates will appear here when people connect with you.</div>'; return; }
     target.innerHTML = rows.map(n => {
       const actorName = n.actor_name || "LINKUP member";
-      const actor = n.actor_user_id ? '<div class="notification-actor"><button class="notification-avatar-link" type="button" data-notification-profile="' + escapeHtml(n.actor_user_id) + '" aria-label="View ' + escapeHtml(actorName) + ' profile"><img class="notification-avatar" src="' + escapeHtml(n.actor_avatar_url || "") + '" alt="" loading="lazy" referrerpolicy="no-referrer"></button><button class="notification-actor-name" type="button" data-notification-profile="' + escapeHtml(n.actor_user_id) + '">' + escapeHtml(actorName) + '</button></div>' : "";
+      const actorFallback = window.LINKUP_AVATAR.identiconDataUri(actorName,n.actor_user_id);
+      const actorImage = n.actor_photo_url ? API + n.actor_photo_url : actorFallback;
+      const actor = n.actor_user_id ? '<div class="notification-actor"><button class="notification-avatar-link" type="button" data-notification-profile="' + escapeHtml(n.actor_user_id) + '" aria-label="View ' + escapeHtml(actorName) + ' profile"><img class="notification-avatar" src="' + escapeHtml(actorImage) + '" onerror="this.onerror=null;this.src=\'' + escapeHtml(actorFallback) + '\';" alt="" loading="lazy" referrerpolicy="no-referrer"></button><button class="notification-actor-name" type="button" data-notification-profile="' + escapeHtml(n.actor_user_id) + '">' + escapeHtml(actorName) + '</button></div>' : "";
       let requestActions = "";
       if (n.notification_type === "connection_request" && n.resource_id && n.connection_status === "pending") {
         requestActions = '<div class="card-actions notification-actions"><button class="btn btn-primary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="accepted" data-notification-id="' + escapeHtml(n.id) + '">Accept</button><button class="btn btn-secondary btn-small" type="button" data-notification-respond="' + escapeHtml(n.resource_id) + '" data-status="declined" data-notification-id="' + escapeHtml(n.id) + '">Decline</button></div>';
@@ -589,7 +593,8 @@
       const data = await request("/api/workspace/members/" + encodeURIComponent(userId) + "/profile", { cache: "no-store" });
       const p = data.profile || {};
       const name = p.display_name || p.username || "LINKUP member";
-      content.innerHTML = '<div class="notification-profile-identity"><img src="' + escapeHtml(p.avatar_url || "") + '" alt="" referrerpolicy="no-referrer"><div><h2>' + escapeHtml(name) + '</h2><p>@' + escapeHtml(p.username || "") + '</p><p>' + escapeHtml([p.city,p.country].filter(Boolean).join(", ")) + '</p></div></div>' +
+      const profileFallback = window.LINKUP_AVATAR.identiconDataUri(name,p.user_id);
+      content.innerHTML = '<div class="notification-profile-identity"><img src="' + escapeHtml(p.profile_photo_url ? API + p.profile_photo_url : profileFallback) + '" onerror="this.onerror=null;this.src=\'' + escapeHtml(profileFallback) + '\';" alt="" referrerpolicy="no-referrer"><div><h2>' + escapeHtml(name) + '</h2><p>@' + escapeHtml(p.username || "") + '</p><p>' + escapeHtml([p.city,p.country].filter(Boolean).join(", ")) + '</p></div></div>' +
         (p.headline ? '<p>' + escapeHtml(p.headline) + '</p>' : '') +
         (p.bio ? '<section><h3>About</h3><p>' + escapeHtml(p.bio) + '</p></section>' : '') +
         ["skills","interests","goals"].map(key => Array.isArray(p[key]) && p[key].length ? '<section><h3>' + key[0].toUpperCase() + key.slice(1) + '</h3><div class="tag-row">' + p[key].map(value => '<span>' + escapeHtml(value) + '</span>').join("") + '</div></section>' : '').join("");
@@ -666,7 +671,7 @@
       const initials=name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toUpperCase()||"M";
       $("#member-profile-name").textContent=name;
       $("#member-profile-display-name").textContent=name;
-      $("#member-profile-avatar").textContent=initials;
+      window.LINKUP_AVATAR.setImage($("#member-profile-avatar"), name, p.profile_photo_url ? API + p.profile_photo_url : "", p.user_id);
       $("#member-profile-headline").textContent=p.headline||"LINKUP community member";
       $("#member-profile-location").textContent=[p.city,p.country].filter(Boolean).join(", ");
       $("#member-profile-username").textContent=p.username?"@"+p.username:"";
@@ -770,7 +775,7 @@
     const list = name => splitList(value(name), name === "goals" ? 10 : 20);
     const displayName = value("displayName") || "Your name";
     const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "M";
-    $("#profile-preview-avatar").textContent = initials;
+    window.LINKUP_AVATAR.setImage($("#profile-preview-avatar"), displayName, profile?.profile_photo_url ? API + profile.profile_photo_url : "", profile?.user_id);
     $("#profile-preview-name").textContent = displayName;
     $("#profile-preview-headline").textContent = value("headline") || "Add a headline to introduce yourself.";
     $("#profile-preview-location").textContent = [value("city"), value("country")].filter(Boolean).join(", ");
@@ -810,6 +815,46 @@
   });
   $("#profile-form").addEventListener("change", event => {
     if (!$("#profile-inline-preview").hidden) renderInlineProfilePreview();
+  });
+
+
+  async function uploadProfilePhoto(file) {
+    if (!file) return;
+    if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      alertMessage("Choose a JPEG, PNG or WebP image smaller than 5 MB.", "error");
+      return;
+    }
+    const input=$("#profile-photo-input"), status=$("#profile-photo-status");
+    input.disabled=true; status.textContent="Uploading photo…";
+    try {
+      if (!csrfToken) {
+        const csrf=await request("/api/auth/csrf");
+        csrfToken=csrf.csrfToken;
+      }
+      let response=await fetch(API+"/api/workspace/profile/photo",{method:"POST",credentials:"include",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrfToken,"X-File-Type":file.type},body:file});
+      if(response.status===403){csrfToken="";const csrf=await request("/api/auth/csrf");csrfToken=csrf.csrfToken;response=await fetch(API+"/api/workspace/profile/photo",{method:"POST",credentials:"include",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrfToken,"X-File-Type":file.type},body:file});}
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok) throw new Error(result.error||"The profile photo could not be uploaded.");
+      profile={...profile,profile_photo_url:result.profile_photo_url};
+      window.LINKUP_AVATAR.setImage($("#profile-photo-current"),profile.display_name||currentUser.username,result.profile_photo_url?API+result.profile_photo_url:"",profile.user_id);
+      window.LINKUP_AVATAR.setImage($("#profile-preview-avatar"),profile.display_name||currentUser.username,result.profile_photo_url?API+result.profile_photo_url:"",profile.user_id);
+      $("#profile-photo-remove").hidden=!result.has_profile_photo;
+      status.textContent=result.message;
+      alertMessage(result.message,"success");
+    } catch(error){status.textContent=error.message;alertMessage(error.message,"error");}
+    finally{input.disabled=false;input.value="";}
+  }
+  $("#profile-photo-input")?.addEventListener("change",event=>uploadProfilePhoto(event.target.files?.[0]));
+  $("#profile-photo-remove")?.addEventListener("click",async()=>{
+    const button=$("#profile-photo-remove");button.disabled=true;
+    try{
+      const result=await request("/api/workspace/profile/photo",{method:"DELETE",body:{}});
+      profile={...profile,profile_photo_url:null};
+      window.LINKUP_AVATAR.setImage($("#profile-photo-current"),profile.display_name||currentUser.username,"",profile.user_id);
+      window.LINKUP_AVATAR.setImage($("#profile-preview-avatar"),profile.display_name||currentUser.username,"",profile.user_id);
+      button.hidden=true;$("#profile-photo-status").textContent=result.message;alertMessage(result.message,"success");
+    }catch(error){alertMessage(error.message,"error");}
+    finally{button.disabled=false;}
   });
 
   $("#profile-form").addEventListener("submit", async event => {
