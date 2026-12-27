@@ -325,7 +325,7 @@ app.post("/api/auth/resend-verification", authLimiter, asyncRoute(async (req, re
   if (!config.emailConfigured) return res.json(generic);
 
   const email = parsed.data.email.toLowerCase();
-  const user = await pool.query("SELECT id, email FROM linkup.users WHERE lower(email) = $1 AND status = 'active' AND email_verified_at IS NULL LIMIT 1", [email]);
+  const user = await pool.query("SELECT id, email FROM linkup.users WHERE lower(email) = $1 AND status IN ('active','pending_verification') AND email_verified_at IS NULL LIMIT 1", [email]);
   if (!user.rowCount) return res.json(generic);
 
   const rawToken = randomToken();
@@ -362,7 +362,7 @@ app.post("/api/auth/verify-email", authLimiter, asyncRoute(async (req, res) => {
     }
     await client.query("UPDATE linkup.account_tokens SET consumed_at = now() WHERE id = $1", [token.rows[0].id]);
     await client.query(
-      "UPDATE linkup.users SET status = 'active', email_verified_at = now(), updated_at = now() WHERE id = $1 AND status = 'active'",
+      "UPDATE linkup.users SET status = 'active', email_verified_at = now(), updated_at = now() WHERE id = $1 AND status IN ('active','pending_verification')",
       [token.rows[0].user_id]
     );
     await audit(client, { subjectUserId: token.rows[0].user_id, eventType: "auth.email_verified", req });
