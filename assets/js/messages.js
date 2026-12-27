@@ -141,7 +141,7 @@
     panel.innerHTML = '<strong>LINKUP latency test</strong><div data-latency-summary style="margin:5px 0"></div><div data-latency-network style="margin-bottom:7px"></div><button type="button" data-latency-toggle>Switch network label</button> <button type="button" data-latency-export>Export CSV</button> <button type="button" data-latency-reset>Reset</button>';
     document.body.appendChild(panel);
     panel.querySelector("[data-latency-toggle]").addEventListener("click", () => { latencyNetwork = latencyNetwork === "wifi" ? "mobile" : "wifi"; updateLatencyPanel(); });
-    panel.querySelector("[data-latency-export]").addEventListener("click", () => { const cols = ["recordedAt","clientMessageId","conversationId","network","outcome","latencyMs","senderVisibility","recipientVisibility","reason"]; const csv = [cols.join(","), ...latencySamples.map(row => cols.map(k => '"' + String(row[k] == null ? "" : row[k]).replace(/"/g, '""') + '"').join(","))].join("\n"); const url = URL.createObjectURL(new Blob([csv], {type:"text/csv"})); const a = document.createElement("a"); a.href=url; a.download="linkup-latency-"+Date.now()+".csv"; a.click(); URL.revokeObjectURL(url); });
+    panel.querySelector("[data-latency-export]").addEventListener("click", () => { const cols = ["recordedAt","clientMessageId","conversationId","network","recipientNetwork","outcome","latencyMs","senderVisibility","recipientVisibility","reason"]; const csv = [cols.join(","), ...latencySamples.map(row => cols.map(k => '"' + String(row[k] == null ? "" : row[k]).replace(/"/g, '""') + '"').join(","))].join("\n"); const url = URL.createObjectURL(new Blob([csv], {type:"text/csv"})); const a = document.createElement("a"); a.href=url; a.download="linkup-latency-"+Date.now()+".csv"; a.click(); URL.revokeObjectURL(url); });
     panel.querySelector("[data-latency-reset]").addEventListener("click", () => { if (!confirm("Clear latency results on this device?")) return; latencySamples=[]; saveLatencySamples(); updateLatencyPanel(); });
     updateLatencyPanel();
   }
@@ -641,7 +641,7 @@
     sendButton.disabled=true;
     try{
       const conversationId=state.activeId;
-      clientMessageId = window.crypto?.randomUUID?.() || ("lm-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+      clientMessageId = window.crypto?.randomUUID?.() || (() => { const bytes = new Uint8Array(16); window.crypto.getRandomValues(bytes); bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128; const hex = Array.from(bytes, value => value.toString(16).padStart(2, "0")).join(""); return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20); })();
       latencyMetric = { tapAt:performance.now(), network:latencyNetwork, senderVisibility:document.visibilityState || "visible", timeout:null };
       latencyMetric.timeout = setTimeout(() => { if (!latencyPending.has(clientMessageId)) return; latencyPending.delete(clientMessageId); recordLatency({clientMessageId,conversationId,network:latencyMetric.network,outcome:"timeout",senderVisibility:latencyMetric.senderVisibility,recipientVisibility:"unknown",reason:"No acknowledgement within 15 seconds"}); }, 15000);
       latencyPending.set(clientMessageId, latencyMetric); updateLatencyPanel();
