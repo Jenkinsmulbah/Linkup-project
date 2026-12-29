@@ -460,3 +460,99 @@ body.chat-open .message-compose{
     overflow:visible !important;
   }
 }
+
+
+/* LINKUP shared workspace density system.
+   Keep one component rhythm across Home, Discover, Chats, Updates, Communities,
+   Projects, Profiles and Settings. Preserve readable type and touch targets. */
+:root{
+  --lu-space-1:4px;
+  --lu-space-2:8px;
+  --lu-space-3:12px;
+  --lu-space-4:16px;
+  --lu-card-pad:16px;
+  --lu-card-radius:15px;
+  --lu-control-height:40px;
+}
+.workspace-content{padding-top:clamp(16px,2.4vw,26px)}
+.workspace-heading{gap:14px;margin-bottom:18px}
+.workspace-heading h1{font-size:clamp(1.55rem,3vw,2.25rem);line-height:1.12;margin:5px 0 6px;letter-spacing:-.035em}
+.workspace-heading p{max-width:64ch;font-size:.88rem;line-height:1.5}
+.workspace-heading .eyebrow{font-size:.66rem}
+.workspace-panel{padding:var(--lu-card-pad);border-radius:var(--lu-card-radius);margin-bottom:12px}
+.workspace-grid{gap:12px;margin-bottom:12px}
+.workspace-stats{gap:10px;margin-bottom:12px}
+.workspace-stat{padding:13px 14px;border-radius:var(--lu-card-radius);gap:3px}
+.workspace-stat strong{font-size:1.55rem}
+.panel-heading{gap:10px;margin-bottom:10px}
+.panel-heading h2,.workspace-panel h2{font-size:1.12rem}
+.section-subhead{margin:18px 0 9px;gap:10px}
+.section-subhead h2{font-size:1.08rem}
+.member-grid{gap:10px}
+.member-card,.project-item{padding:14px;border-radius:var(--lu-card-radius)}
+.member-card p,.project-item p{margin:7px 0;font-size:.8rem;line-height:1.45}
+.tag-row{gap:5px;margin:8px 0}
+.tag-row span{font-size:.68rem;padding:4px 7px}
+.card-actions{gap:6px;margin-top:10px;flex-wrap:wrap}
+.card-actions .btn,.notification-item .btn{min-height:var(--lu-control-height);padding:8px 11px;font-size:.78rem}
+.project-list,.notification-list{gap:7px}
+.notification-item{padding:10px 12px;border-radius:12px}
+.notification-item p{margin:3px 0;line-height:1.4}
+.notification-item .card-actions{margin-top:6px}
+.search-bar{gap:8px;margin-bottom:14px}
+.search-bar input,.form-grid input,.form-grid textarea,.form-grid select{min-height:var(--lu-control-height);padding:9px 11px;font-size:.86rem}
+.form-grid{gap:12px}
+.workspace-form label{gap:5px;font-size:.8rem}
+.form-options{gap:10px;margin-top:14px}
+.form-footer{gap:10px;margin-top:16px;padding-top:12px}
+.empty-state{padding:18px;border-radius:12px}
+.app-section-links{gap:6px;margin-bottom:14px}
+.app-section-links button{min-height:34px;padding:6px 11px;font-size:.72rem}
+.content-empty-panel,.content-destination-panel{padding:18px}
+.content-link-list{gap:8px}
+.content-destination-row{padding:12px 14px}
+.profile-preview-section{margin-top:14px}
+.profile-preview-card{padding:16px}
+.account-details{gap:12px;margin-top:12px}
+.app-menu{padding:7px;gap:2px}
+.app-menu-item{display:flex;align-items:center;gap:10px;min-height:39px;padding:8px 10px;font-size:.8rem}
+.app-menu-icon{width:17px;height:17px;flex:0 0 17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.82}
+.app-theme-item{margin-top:3px}
+.app-bottom-tabs{gap:clamp(3px,1.5vw,18px)}
+.app-bottom-tab{min-width:0;flex:1 1 0;min-height:54px}
+.app-bottom-tab:focus-visible,.app-header-icon:focus-visible,.app-menu-item:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.app-header-icon{width:40px;height:40px;flex:0 0 40px}
+@media(max-width:760px){
+ :root{--lu-card-pad:13px;--lu-card-radius:13px}
+ .workspace-content{padding:15px 12px calc(var(--app-tabs-height) + 28px + env(safe-area-inset-bottom))!important}
+ .workspace-heading{margin-bottom:13px}
+ .workspace-heading h1{font-size:1.48rem}
+ .workspace-heading p{font-size:.81rem;line-height:1.45}
+ .workspace-panel{margin-bottom:9px}
+ .workspace-stat{padding:11px 12px}
+ .workspace-stat strong{font-size:1.35rem}
+ .workspace-grid{gap:9px}
+ .member-grid{gap:8px}
+ .member-card,.project-item{padding:12px}
+ .notification-item{padding:10px}
+ .search-bar{margin-bottom:11px}
+ .search-bar input{min-width:0}
+ .search-bar .btn{width:auto;flex:0 0 auto;min-height:40px;padding-inline:13px}
+ .form-grid{gap:10px}
+ .form-footer{margin-top:12px}
+ .app-bottom-tabs{gap:2px;padding:5px max(4px,env(safe-area-inset-left)) calc(5px + env(safe-area-inset-bottom))}
+ .app-bottom-tab{gap:2px;font-size:.62rem;border-radius:10px}
+ .app-tab-icon{width:21px;height:21px}
+ .app-tab-icon svg{width:19px;height:19px}
+ .app-menu{max-height:min(72dvh,560px)}
+}
+@media(max-width:380px){
+ .workspace-content{padding-inline:10px!important}
+ .app-bottom-tab{font-size:.58rem}
+ .app-tab-icon svg{width:18px;height:18px}
+ .workspace-stats{gap:7px}
+ .workspace-stat{padding:10px}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-bottom-tab,.app-header-icon,.app-menu-item{transition:none!important}
+}
