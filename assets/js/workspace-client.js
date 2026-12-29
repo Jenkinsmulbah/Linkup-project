@@ -509,7 +509,7 @@
   }
 
   function closeCommunityPostMenus(returnFocus = false) {
-    $(".community-post-actions .community-post-menu:not([hidden])").forEach(menu => {
+    $$(".community-post-actions .community-post-menu:not([hidden])").forEach(menu => {
       menu.hidden = true;
       const trigger = menu.parentElement?.querySelector("[data-community-post-menu-toggle]");
       trigger?.setAttribute("aria-expanded", "false");
