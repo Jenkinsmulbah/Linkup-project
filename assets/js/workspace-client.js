@@ -678,8 +678,12 @@
       socket.addEventListener("message",event=>{
         let data;try{data=JSON.parse(event.data);}catch{return;}
         const section=document.querySelector('[data-workspace-view="project-collaboration"]');
-        if(data.type==="project_team_message"&&section&&!section.hidden&&section.dataset.projectId===data.projectId){
-          openProjectSpace(data.projectId,section.dataset.backTo||"projects");
+        if(data.type==="project_team_message"){
+          void loadNotifications();
+          void refreshOverview();
+          if(section&&!section.hidden&&section.dataset.projectId===data.projectId){
+            openProjectSpace(data.projectId,section.dataset.backTo||"projects");
+          }
         }
       });
       socket.addEventListener("close",()=>{
