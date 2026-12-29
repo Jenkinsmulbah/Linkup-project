@@ -697,3 +697,30 @@ html:has(.workspace-body){scroll-padding-top:72px;scroll-padding-bottom:calc(82p
  .community-post-menu-toggle{width:44px;height:44px;min-width:44px;min-height:44px}
  .community-post-reply{padding-inline:12px}
 }
+
+
+/* Space-efficiency pass: keep discussion content readable while reducing chrome. */
+.community-composer{padding:11px}
+.community-composer-title{font-size:.76rem}
+.community-composer input,.community-composer textarea{margin-top:6px;padding:9px 11px}
+.community-composer textarea{min-height:64px}
+.community-composer-footer{margin-top:7px}
+.community-post-feed .project-item{padding:13px}
+.community-post-card>p{margin:8px 0 10px;line-height:1.45}
+.community-post-card .member-meta{line-height:1.3}
+.community-post-card-actions{margin-top:4px}
+.community-post-menu [role="menuitem"]{gap:9px}
+.community-action-icon{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:720px){
+ .community-discussion-column{gap:10px}
+ .community-section-heading h3{font-size:1rem}
+ .community-composer{padding:9px}
+ .community-composer input,.community-composer textarea{padding:9px 10px}
+ .community-composer textarea{min-height:56px}
+ .community-composer-footer{gap:8px}
+ .community-post-feed{gap:8px}
+ .community-post-feed .project-item{padding:10px}
+ .community-post-card>p{margin:7px 0 8px;font-size:.9rem}
+ .community-post-card .member-meta{font-size:.68rem}
+ .community-post-menu-toggle{width:40px;height:40px;min-width:40px;min-height:40px}
+}
